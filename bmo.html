@@ -1,0 +1,1932 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#c1f9de">
+<title>BMO Console</title>
+<style>
+:root{
+  --bg:#c1f9de; --ink:#141414; --g:#4a9d5b; --gl:#63d877; --gd:#2f6b3d;
+  --panel:#b7ecce; --panel2:#a5e2bf; --text:#143021; --muted:#3d6a50;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{height:100%;margin:0;background:var(--bg);color:var(--text);overflow:hidden;
+  font-family:ui-rounded,"SF Pro Rounded","Nunito","Segoe UI",system-ui,-apple-system,sans-serif;
+  user-select:none;-webkit-user-select:none}
+button,input,select{font:inherit;color:inherit}
+#app{position:fixed;inset:0;overflow:hidden;touch-action:none}
+#track{display:flex;height:100%;width:400vw;will-change:transform;transition:transform .28s cubic-bezier(.2,.8,.2,1)}
+#track.drag{transition:none}
+.screen{flex:0 0 100vw;width:100vw;height:100%;position:relative;display:flex;align-items:center;justify-content:center;padding:5vmin 6vmin 9vmin}
+#s-face{padding:0}
+/* the 2 small label-printer buttons in BMO's bottom corners; they open label.html on top */
+.lbl{position:absolute;bottom:3vmin;z-index:2;width:18vmin;height:18vmin;min-width:78px;min-height:78px;max-width:126px;max-height:126px;padding:0;
+  border:0;background:none;cursor:pointer;animation:lblbob 3.2s ease-in-out infinite;-webkit-tap-highlight-color:transparent;touch-action:none}
+.lbl svg{pointer-events:none}                          /* the whole box catches the tap, not the little drawing parts */
+.lbl.off{animation:none}.lbl.off svg{filter:grayscale(1);opacity:.35}    /* grey = printer not found yet: tap to look for it */
+.lbl.find{animation:lblfind .9s ease-in-out infinite}
+.lbl.find::after{content:'';position:absolute;inset:0;border-radius:50%;border:3px solid var(--g);animation:lblping 1.1s ease-out infinite}
+@keyframes lblfind{0%,100%{transform:scale(1)}50%{transform:scale(1.1)}}
+@keyframes lblping{from{transform:scale(.5);opacity:1}to{transform:scale(1.5);opacity:0}}
+.lbl.nope{animation:lblnope .5s}
+@keyframes lblnope{0%,100%{transform:translateX(0)}20%,60%{transform:translateX(-1.5vmin)}40%,80%{transform:translateX(1.5vmin)}}
+/* the rainbow BMO throws up when it prints a label: it pours out from the mouth, wobbles, then drains away */
+.puke{position:absolute;z-index:1;pointer-events:none;border-radius:50% 50% 0 0 / 4vmin 4vmin 0 0;   /* the top bulges up like the curved mouth */
+  overflow:hidden;animation:puke 9.6s linear both}
+.puke svg{display:block;width:100%;height:100%}
+.pk-flow{animation:pkflow .8s linear infinite}    /* the waves slide down = it is flowing */
+.pk-star{animation:pkstar .9s ease-in-out infinite;filter:drop-shadow(0 0 2px #fff)}
+@keyframes puke{0%{clip-path:inset(0 0 100% 0)}7%{clip-path:inset(0 0 0 0)}91%{clip-path:inset(0 0 0 0)}100%{clip-path:inset(100% 0 0 0)}}   /* pours down (0.7 s), flows about 8 s, then the tail falls away */
+@keyframes pkflow{from{transform:translateY(0)}to{transform:translateY(64px)}}   /* 64 = one wave (in the picture's own units) */
+@keyframes pkstar{0%,100%{opacity:.2}50%{opacity:1}}
+.lbl svg{width:100%;height:100%;display:block}
+.lbl:active{transform:scale(.9)}.lbl.l{left:3vmin}
+/* tap: boing → stars → the box shoots off the top of the screen, and comes back 5 s later */
+.lbl.boing{animation:lblboing .38s ease-out}
+@keyframes lblboing{0%{transform:scale(1)}30%{transform:scale(1.3,.72)}60%{transform:scale(.82,1.25)}80%{transform:scale(1.08,.94)}100%{transform:scale(1)}}
+.lbl.away{animation:lblaway .75s cubic-bezier(.5,-.35,.8,.4) forwards;pointer-events:none}
+@keyframes lblaway{0%{transform:translateY(0) rotate(0)}20%{transform:translateY(2vmin) scale(1.1,.85)}100%{transform:translate(12vw,-115vh) rotate(540deg) scale(.6)}}
+.lbl.back{animation:lblback .7s cubic-bezier(.2,1.6,.4,1)}
+@keyframes lblback{0%{transform:translateY(40vmin) scale(.4)}100%{transform:translateY(0) scale(1)}}
+.lblstar{position:absolute;z-index:3;width:5vmin;height:5vmin;margin:-2.5vmin 0 0 -2.5vmin;pointer-events:none;animation:lblstar .8s cubic-bezier(.1,.8,.3,1) forwards;
+  -webkit-clip-path:polygon(50% 0,59% 41%,100% 50%,59% 59%,50% 100%,41% 59%,0 50%,41% 41%);clip-path:polygon(50% 0,59% 41%,100% 50%,59% 59%,50% 100%,41% 59%,0 50%,41% 41%)}
+@keyframes lblstar{0%{transform:translate(0,0) scale(.2) rotate(0)}60%{opacity:1}100%{transform:translate(var(--dx),var(--dy)) scale(var(--s)) rotate(180deg);opacity:0}}
+@keyframes lblbob{0%,100%{transform:translateY(0) rotate(-4deg)}50%{transform:translateY(-.8vmin) rotate(4deg)}}   /* the box wiggles a little */
+#labelbox{position:fixed;inset:0;z-index:20;display:none;background:#c3f7de}
+#labelbox.on{display:block}#labelbox iframe{width:100%;height:100%;border:0}
+#face{width:100%;height:100%;display:block}
+
+/* progress bars under the face: one per printer that is printing */
+#facebars.hide{display:none}
+/* camera snapshots that BMO "takes" while a print is running */
+#snaps{position:absolute;left:0;right:0;bottom:5vmin;display:none;justify-content:center;align-items:flex-end;gap:4vmin;pointer-events:none}
+#snaps.on{display:flex}
+.snap{position:relative;height:44vh;aspect-ratio:16/9;max-width:46vw;background:#12301f;border:4px solid var(--ink);border-radius:2.4vmin;overflow:hidden;animation:snapin .45s cubic-bezier(.2,1.3,.4,1)}
+#snaps.n3 .snap{height:34vh;max-width:31vw}
+.snap img{width:100%;height:100%;object-fit:contain;display:block}
+.snap b{position:absolute;left:1.2vmin;top:1.2vmin;background:rgba(0,0,0,.66);color:#fff;font-weight:800;font-size:clamp(12px,2.6vmin,19px);padding:.2em .8em;border-radius:99px;white-space:nowrap}
+@keyframes snapin{from{transform:translateY(30%) scale(.7);opacity:0}to{transform:none;opacity:1}}
+#flash{position:fixed;inset:0;background:#fff;opacity:0;pointer-events:none;z-index:50}
+#flash.go{animation:flash .55s ease-out}
+@keyframes flash{0%{opacity:.92}100%{opacity:0}}
+#facebars{position:absolute;left:50%;top:4.5vmin;transform:translateX(-50%);width:min(66vw,840px);display:flex;flex-direction:column;gap:1vmin}
+.fb{display:flex;align-items:center;gap:2vmin;font-weight:800;font-size:clamp(14px,3vmin,22px);color:var(--gd);white-space:nowrap}
+.fb .nm{flex:0 0 7.5em;overflow:hidden;text-overflow:ellipsis;text-align:right}
+.fb.solo .nm{display:none}
+.fb .pv{flex:0 0 2.8em;text-align:right;font-variant-numeric:tabular-nums}
+.fb .bar{flex:1;height:clamp(10px,2.2vmin,16px);border:3px solid var(--ink);border-radius:99px;background:#e6fcef;overflow:hidden}
+.fb .bar i{display:block;height:100%;width:0;background:var(--g);transition:width .6s}
+.fb .lf{flex:0 0 5.2em}
+.fb.paused .bar i{background:#e0b93a}
+.fb.idle{opacity:.55}                                  /* printers that are not printing: faded */
+#facebars.many{gap:.6vmin}#facebars.many .fb{font-size:clamp(12px,2.4vmin,18px)}#facebars.many .fb .bar{height:clamp(8px,1.6vmin,12px);border-width:2px}
+.fb.err{background:#ffb4a8;border:3px solid var(--ink);border-radius:99px;padding:.25em 1.1em;color:var(--ink);cursor:pointer;justify-content:center}
+.fb.err span{overflow:hidden;text-overflow:ellipsis}
+
+/* printers page: one card per printer, with its camera */
+.pp{width:100%;height:100%;display:flex;flex-direction:column;justify-content:center;align-items:center}
+#p-grid{display:grid;gap:2.2vmin;width:100%;grid-template-columns:repeat(var(--cols,3),minmax(0,1fr));align-items:start}
+#p-grid.n1{max-width:96vmin}#p-grid.n0{display:none}
+#p-none{font-weight:800;font-size:clamp(15px,3.4vmin,24px);color:var(--muted)}#p-none:empty{display:none}
+.pc{background:var(--panel);border:3px solid var(--ink);border-radius:2.6vmin;padding:1.6vmin;min-width:0;display:flex;flex-direction:column;gap:1vmin}
+.pc.bad{background:#ffd9d2}
+.pc-h{display:flex;align-items:center;justify-content:space-between;gap:1vmin}
+.pc-n{font-weight:900;font-size:clamp(15px,3.3vmin,26px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip{display:inline-block;padding:.3em .9em;border:3px solid var(--ink);border-radius:99px;background:var(--gl);flex:0 0 auto;
+  font-weight:900;font-size:clamp(11px,2.1vmin,16px);text-transform:uppercase;letter-spacing:.06em}
+.chip.off{background:#e6fcef}.chip.bad{background:#ffb4a8}.chip.done{background:#fff3a6}
+.pc-cam{position:relative;aspect-ratio:16/9;background:#12301f;border:3px solid var(--ink);border-radius:1.8vmin;overflow:hidden;cursor:pointer}
+#p-grid.n4 .pc-cam{aspect-ratio:16/7}#p-grid.n4 .pc-job,#p-grid.n4 .pc-sub{display:none}
+.pc-cam img{width:100%;height:100%;object-fit:contain;display:none}
+.pc-cam.has img{display:block}
+.pc-ph{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;color:#9fd9b6;font-weight:800;font-size:clamp(12px,2.4vmin,18px)}
+.pc-cam.has .pc-ph{display:none}
+.pc-tag{position:absolute;left:1vmin;top:1vmin;background:rgba(0,0,0,.62);color:#fff;font-weight:800;font-size:clamp(10px,1.8vmin,14px);padding:.15em .7em;border-radius:99px;display:none}
+.pc-cam.has .pc-tag{display:block}
+.pc-bar{height:clamp(10px,2vmin,15px);border:3px solid var(--ink);border-radius:99px;background:#e6fcef;overflow:hidden}
+.pc-bar i{display:block;height:100%;width:0;background:var(--g);transition:width .6s}
+.pc-big{display:flex;align-items:baseline;gap:1.4vmin;white-space:nowrap;min-width:0}
+.pc-pct{font-weight:900;font-size:clamp(20px,4.6vmin,34px);font-variant-numeric:tabular-nums}
+.pc-left{font-weight:800;font-size:clamp(12px,2.5vmin,19px);color:var(--gd);overflow:hidden;text-overflow:ellipsis}
+.pc-job,.pc-sub,.pc-msg{font-weight:800;font-size:clamp(11px,2.2vmin,17px);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--muted);min-height:1.2em}
+.pc-job{color:var(--text)}
+.pc-msg{color:#a3271a}.pc-msg:empty{display:none}
+#camview{position:fixed;inset:0;background:#06140c;display:none;align-items:center;justify-content:center;z-index:60;cursor:pointer}
+#camview.on{display:flex}
+#camview img{width:100%;height:100%;object-fit:contain}
+#camview b,#camview span{position:absolute;top:3vmin;color:#fff;background:rgba(0,0,0,.6);padding:.3em .9em;border-radius:99px;font-weight:800;font-size:clamp(13px,2.8vmin,20px)}
+#camview b{left:3vmin}#camview span{right:3vmin}
+
+/* home control: a magic circle. Lights and plugs sit on the ring, and a tap "casts" them on or off */
+.circle{padding:0;overflow:hidden;color:#e9fff4;background:radial-gradient(circle at 50% 50%,#1a4d50 0%,#0d2c33 45%,#06151b 100%)}
+.circle.green{background:radial-gradient(circle at 50% 50%,#1b6145 0%,#0b3325 45%,#04160f 100%)}   /* page 4: the green room has an emerald circle */
+.hm{--S:min(96vh,62vw);width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+.hm-side{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:calc(var(--S)*.05);min-width:0}
+.mc{position:relative;width:var(--S);height:var(--S);flex:0 0 auto;color:#f6c95a;transition:color .8s}
+/* colour button + the hue ring that opens over the circle */
+.tile.all[data-key="__hue"]{border-color:#ff9fd2;color:#ffe3f2}
+.hue-dot{width:30%;height:30%;border-radius:50%;background:conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red);box-shadow:0 0 0 2px #fff}
+#hue{position:absolute;inset:0;border-radius:50%;background:rgba(3,12,16,.72);z-index:4;display:none;align-items:center;justify-content:center}
+#hue.on{display:flex;animation:hueIn .45s cubic-bezier(.2,1.4,.4,1)}
+@keyframes hueIn{from{transform:scale(.6) rotate(-90deg);opacity:0}}
+.hue-ring{position:absolute;inset:6%;border-radius:50%;background:conic-gradient(red,#ff0,lime,cyan,blue,#f0f,red);
+  -webkit-mask:radial-gradient(circle,transparent 63%,#000 64%);mask:radial-gradient(circle,transparent 63%,#000 64%);box-shadow:0 0 calc(var(--S)*.04) rgba(255,255,255,.35)}
+.hue-mid{width:30%;height:30%;border-radius:50%;background:radial-gradient(circle at 50% 36%,#fff,#fff3d6 60%,#ffd98a);border:3px solid #fff;
+  display:flex;align-items:center;justify-content:center;font-weight:800;color:#5a3c00;font-size:calc(var(--S)*.04)}
+.green .mc{color:#74f2ad}
+.mc>svg{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;will-change:transform;opacity:.8}
+.mc-a{animation:mcspin 150s linear infinite}
+.mc-b{animation:mcspin 100s linear infinite reverse}
+.mc>svg.mc-core{opacity:.2;transition:opacity .7s;animation:mcpulse 4.5s ease-in-out infinite}
+.mc-ring{position:absolute;left:50%;top:50%;width:calc(var(--S)*var(--R,.385)*2);height:calc(var(--S)*var(--R,.385)*2);margin:calc(var(--S)*var(--R,.385)*-1) 0 0 calc(var(--S)*var(--R,.385)*-1);
+  border:2px solid currentColor;opacity:.5;border-radius:50%;pointer-events:none}
+@keyframes mcspin{to{transform:rotate(360deg)}}
+@keyframes mcpulse{0%,100%{transform:scale(.93)}50%{transform:scale(1.05)}}
+.screen:not(.active) .mc>svg,.screen:not(.active) .tw{animation-play-state:paused}
+.mc-grid{position:absolute;left:0;top:0;width:100%;height:100%}
+.tile{position:absolute;width:calc(var(--S)*var(--d,.2));height:calc(var(--S)*var(--d,.2));margin:calc(var(--S)*var(--d,.2)/-2) 0 0 calc(var(--S)*var(--d,.2)/-2);
+  border-radius:50%;border:2px solid #4f8a80;background:#0f3538;color:#a9d6c8;cursor:pointer;padding:0 .55em;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;gap:.22em;font-weight:800;font-size:calc(var(--S)*var(--d,.2)*.14);line-height:1.14;text-align:center;
+  transition:transform .09s}
+.tile svg{width:28%;height:28%;flex:0 0 auto;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linejoin:round;stroke-linecap:round}
+.tile .nm{max-width:100%;overflow:hidden;overflow-wrap:anywhere;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+.tile small{font-size:.76em;opacity:.85;letter-spacing:.04em}.tile small:empty{display:none}
+.tile.on{background:radial-gradient(circle at 50% 36%,#fffce6 0%,#ffe680 46%,#feb801 100%);border-color:#fff;color:#3a2600;
+  box-shadow:0 0 calc(var(--S)*.035) #ffcf40,0 0 calc(var(--S)*.008) #fff}
+.tile.on svg{fill:#fff;stroke:#b06f00}
+.tile.plug.on{background:radial-gradient(circle at 50% 36%,#fff5fb 0%,#ffc2e2 46%,#ff86c6 100%);color:#4a0f31;box-shadow:0 0 calc(var(--S)*.035) #ff8fd0,0 0 calc(var(--S)*.008) #fff}
+.tile.plug.on svg{stroke:#b3317c}
+.tile.na{opacity:.4;cursor:default}
+.tile.press{transform:scale(.92)}
+.tile.cast{animation:cast .5s cubic-bezier(.2,1.5,.4,1) backwards}
+@keyframes cast{0%{transform:scale(.82)}45%{transform:scale(1.2)}100%{transform:scale(1)}}
+.tile.all{position:relative;margin:0;--d:.2;border-style:double;border-width:5px}
+.tile.all[data-key="__on"]{border-color:#f6c95a;color:#ffe9a8}.tile.all[data-key="__off"]{border-color:#a99cf0;color:#d9d2ff}
+.green .tile{border-color:#4f8a6c;background:#0e3a29}.green .tile.all[data-key="__on"]{border-color:#74f2ad;color:#c9ffe1}
+.green .tile.on{background:radial-gradient(circle at 50% 36%,#f6fff9 0%,#a4ffcb 46%,#19d873 100%);color:#04321a;box-shadow:0 0 calc(var(--S)*.035) #3dff95,0 0 calc(var(--S)*.008) #fff}
+.green .tile.on svg{stroke:#0b7a40}
+.green .tile.plug.on{background:radial-gradient(circle at 50% 36%,#fff5fb 0%,#ffc2e2 46%,#ff86c6 100%);color:#4a0f31;box-shadow:0 0 calc(var(--S)*.035) #ff8fd0,0 0 calc(var(--S)*.008) #fff}
+.green .tile.plug.on svg{stroke:#b3317c}
+.green .mc-core path:first-child{fill:#5df0a0}.green .mc-core path:nth-child(2){fill:#e6fff1}
+.note{position:absolute;left:18%;right:18%;top:58%;text-align:center;font-weight:700;color:#bfe6d6;font-size:clamp(12px,2.4vmin,18px);pointer-events:none}
+.tw{position:absolute;width:1.7vmin;height:1.7vmin;background:#fff3c4;opacity:0;pointer-events:none;animation:tw 3.4s ease-in-out infinite;
+  -webkit-clip-path:polygon(50% 0,59% 41%,100% 50%,59% 59%,50% 100%,41% 59%,0 50%,41% 41%);clip-path:polygon(50% 0,59% 41%,100% 50%,59% 59%,50% 100%,41% 59%,0 50%,41% 41%)}
+@keyframes tw{0%,100%{opacity:0;transform:scale(.3)}50%{opacity:.85;transform:scale(1) rotate(45deg)}}
+#fx{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:3}
+/* the dots, gear and battery change colour on the dark magic page */
+body.magic #dots i{border-color:#f6c95a}body.magic #dots i.on{background:#f6c95a}
+body.magic #batt{color:#ffe9a8}body.magic #batt i{border-color:#ffe9a8;background:transparent}body.magic #batt i::after{background:#ffe9a8}body.magic #batt b{background:#ffd24a}
+body.magic #gear{background:#0f3538;border-color:#f6c95a;color:#ffe9a8}
+body.magic #toast{background:#fff3c4;color:#2a1c00}
+body.green #dots i{border-color:#74f2ad}body.green #dots i.on{background:#74f2ad}body.green #gear{border-color:#74f2ad;background:#0e3a29}
+
+/* chrome */
+.badge{position:absolute;bottom:2vmin;left:4vmin;padding:.3em .9em;border:3px solid var(--ink);border-radius:99px;background:#fff3a6;font-weight:900;
+  font-size:clamp(11px,2.2vmin,16px);letter-spacing:.1em;display:none}
+.badge.on{display:block}
+#dots{position:fixed;left:0;right:0;bottom:2.4vmin;display:flex;gap:1.6vmin;justify-content:center;pointer-events:none;transition:opacity .6s}
+#dots i{width:1.8vmin;height:1.8vmin;min-width:9px;min-height:9px;border-radius:50%;border:2px solid var(--ink);background:transparent}
+#dots i.on{background:var(--ink)}
+#dots.quiet{opacity:0}
+/* the Switch's own battery, top right */
+#batt{position:fixed;top:3vmin;right:3vmin;display:none;align-items:center;gap:1vmin;font-weight:800;font-size:clamp(12px,2.5vmin,18px);color:var(--gd);pointer-events:none;z-index:4;font-variant-numeric:tabular-nums}
+#batt.on{display:flex}
+#batt.shift{right:calc(5vmin + min(max(9vmin,44px),64px))}
+#batt i{position:relative;display:block;width:clamp(24px,4.6vmin,34px);height:clamp(12px,2.4vmin,17px);border:2px solid var(--ink);border-radius:3px;background:#e6fcef}
+#batt i::after{content:'';position:absolute;right:-5px;top:25%;width:3px;height:50%;background:var(--ink);border-radius:0 2px 2px 0}
+#batt b{position:absolute;left:1px;top:1px;bottom:1px;width:0;background:var(--g);border-radius:1px}
+#batt.low{color:#a3271a}#batt.low b{background:#d9432f}
+#gear{position:fixed;top:2.4vmin;right:3vmin;width:9vmin;height:9vmin;min-width:44px;min-height:44px;max-width:64px;max-height:64px;border-radius:50%;
+  border:3px solid var(--ink);background:#e6fcef;font-size:clamp(18px,4.4vmin,30px);line-height:1;cursor:pointer;display:none}
+#gear.on{display:block}
+#toast{position:fixed;left:50%;top:5vmin;transform:translateX(-50%);background:var(--ink);color:#fff;padding:1.4vmin 3vmin;border-radius:99px;
+  font-weight:800;font-size:clamp(13px,2.8vmin,20px);opacity:0;transition:opacity .3s;pointer-events:none;white-space:nowrap;max-width:92vw;overflow:hidden;text-overflow:ellipsis}
+#toast.on{opacity:1}
+#toast{z-index:60}                                      /* messages show on top of everything, the Settings page too */
+body.face #toast{top:auto;bottom:8vmin}               /* on BMO's face the progress bars are at the top, so messages show at the bottom */
+#night{position:fixed;inset:0;background:#000;opacity:0;pointer-events:none;transition:opacity 1.5s}
+#night.on{opacity:.6}
+
+/* settings */
+#settings{position:fixed;inset:0;background:var(--bg);overflow-y:auto;touch-action:pan-y;padding:4vmin 6vmin 8vmin;display:none}
+#settings.on{display:block}
+.sh{display:flex;align-items:center;justify-content:space-between;position:sticky;top:-4vmin;background:var(--bg);padding:2vmin 0;z-index:2}
+.sh h1{margin:0;font-size:clamp(22px,5vmin,38px);font-weight:900}
+.btn{border:3px solid var(--ink);border-radius:99px;background:#e6fcef;font-weight:900;padding:1.2vmin 3vmin;font-size:clamp(14px,2.8vmin,20px);cursor:pointer}
+.btn.pri{background:var(--g);color:#fff}
+fieldset{border:3px solid var(--ink);border-radius:3vmin;margin:3vmin 0 0;padding:2vmin 3vmin 3vmin;background:var(--panel)}
+legend{font-weight:900;font-size:clamp(15px,3.2vmin,24px);padding:0 1vmin}
+.row{display:grid;grid-template-columns:minmax(120px,22%) 1fr minmax(52px,9%) auto;gap:2vmin;align-items:center;padding:1.2vmin 0;font-weight:800;font-size:clamp(14px,2.8vmin,20px)}
+.row.two{grid-template-columns:minmax(120px,34%) 1fr}
+.row output{text-align:right;font-variant-numeric:tabular-nums;color:var(--gd)}
+.help{font-weight:700;color:var(--muted);font-size:clamp(12px,2.3vmin,17px);margin:.6vmin 0 1vmin}
+input[type=range]{-webkit-appearance:none;appearance:none;width:100%;height:5vmin;min-height:34px;background:transparent;margin:0}
+input[type=range]::-webkit-slider-runnable-track{height:1.6vmin;min-height:10px;border:3px solid var(--ink);border-radius:99px;background:#e6fcef}
+input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:5vmin;height:5vmin;min-width:30px;min-height:30px;border-radius:50%;border:3px solid var(--ink);background:var(--g);margin-top:-2.1vmin}
+input[type=range]::-moz-range-track{height:10px;border:3px solid var(--ink);border-radius:99px;background:#e6fcef}
+input[type=range]::-moz-range-thumb{width:30px;height:30px;border-radius:50%;border:3px solid var(--ink);background:var(--g)}
+input[type=text],input[type=number],select{width:100%;border:3px solid var(--ink);border-radius:1.6vmin;background:#fff;padding:1.2vmin 1.6vmin;font-weight:700;user-select:text;-webkit-user-select:text}
+input[type=checkbox]{width:4.4vmin;height:4.4vmin;min-width:26px;min-height:26px;accent-color:var(--g)}
+.inline{display:flex;gap:2vmin;align-items:center}
+
+@media (max-width:760px){
+  .pm{flex-direction:column;gap:3vmin}.ring{width:min(34vh,56vw)}
+  .row{grid-template-columns:1fr 1fr auto}.row>input[type=range]{grid-column:1 / -1;order:3}
+}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="track">
+    <section class="screen active" id="s-face">
+      <canvas id="face"></canvas>
+      <div id="facebars"></div>
+      <div id="snaps"></div>
+      <button class="lbl l" data-who="shop" aria-label="ปริ้นที่อยู่ร้าน" title="ปริ้นที่อยู่ร้าน"><svg viewBox="0 0 64 64"><!-- a smiling parcel box -->
+        <path d="M10 24 32 14 54 24 32 34Z" fill="#ffe2a8" stroke="#14322a" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M10 24V46L32 56V34Z" fill="#f6c177" stroke="#14322a" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M54 24V46L32 56V34Z" fill="#ffd28a" stroke="#14322a" stroke-width="3" stroke-linejoin="round"/>
+        <path d="M21 19 43 29V37" fill="none" stroke="#e0475b" stroke-width="4" stroke-linecap="round"/>
+        <circle cx="38" cy="42" r="2.4" fill="#14322a"/><circle cx="48" cy="37.5" r="2.4" fill="#14322a"/>
+        <path d="M40 47.5Q44 49 47 44.5" fill="none" stroke="#14322a" stroke-width="2.4" stroke-linecap="round"/>
+        <circle cx="35.5" cy="47" r="2.2" fill="#ff9fb6" opacity=".8"/><circle cx="51" cy="40" r="2.2" fill="#ff9fb6" opacity=".8"/></svg></button>
+    </section>
+
+    <section class="screen" id="s-print">
+      <div class="badge" data-demo>DEMO</div>
+      <div class="pp"><div id="p-grid"></div><div id="p-none"></div></div>
+    </section>
+
+    <section class="screen circle" id="s-home"><div class="badge" data-demo>DEMO</div></section>
+    <section class="screen circle green" id="s-green"><div class="badge" data-demo>DEMO</div></section>
+  </div>
+
+  <div id="night"></div>
+  <div id="dots"></div>
+  <button id="gear" aria-label="Settings">&#9881;</button>
+  <div id="batt"><i><b></b></i><span></span></div>
+  <div id="toast"></div>
+  <div id="flash"></div>
+  <div id="camview"><img alt=""><b></b><span>Tap to close</span></div>
+  <div id="labelbox"></div>
+
+  <div id="settings">
+    <div class="sh"><h1>BMO settings</h1><div class="inline"><button class="btn" id="st-reset">Reset</button><button class="btn pri" id="st-close">Done</button></div></div>
+
+    <fieldset><legend>Faces</legend>
+      <div class="help">Slide to choose how often each face appears. The number is its share of the time. Tap "Show" to preview a face.</div>
+      <div id="st-faces"></div>
+      <div class="row two"><span>Energy</span><input type="range" id="st-energy" min="0" max="100" step="5"></div>
+      <div class="help">Left is calm, with long quiet pauses. Right is lively, with faces changing often.</div>
+    </fieldset>
+
+    <fieldset><legend>Night sleep</legend>
+      <div class="row two"><span>Sleep at night</span><div class="inline"><input type="checkbox" id="st-night"><span class="help" style="margin:0">BMO sleeps and the screen goes darker.</span></div></div>
+      <div class="row two"><span>From / until (hour)</span><div class="inline"><input type="number" id="st-nfrom" min="0" max="23"><input type="number" id="st-nto" min="0" max="23"></div></div>
+    </fieldset>
+
+    <fieldset><legend>While printing</legend>
+      <div class="row two"><span>Show</span><select id="st-pview"><option value="bar">Every printer's status above BMO's face (a progress bar while printing)</option><option value="none">Nothing extra</option></select></div>
+      <div class="row two"><span>Camera snapshot</span><select id="st-snap"><option value="0">Off</option><option value="5">Every 5 minutes</option><option value="10">Every 10 minutes</option><option value="15">Every 15 minutes</option><option value="30">Every 30 minutes</option></select></div>
+      <div class="row two"><span></span><div class="inline"><button class="btn" id="st-snapnow">Take a snapshot now</button></div></div>
+    </fieldset>
+
+    <fieldset><legend>Sounds</legend>
+      <div class="row two"><span>Sounds</span><select id="st-sound"><option value="on">On</option><option value="off">Off</option></select></div>
+      <div class="row two"><span>Sound test</span><button type="button" id="st-sndtest">🔊 Test</button> <button type="button" id="st-sndfix">🔧 Fix sound</button></div>
+      <div class="row two"><span>Try them</span><div class="inline"><button class="btn" id="st-snd1">Print started</button> <button class="btn" id="st-snd2">Print finished</button></div></div>
+    </fieldset>
+
+    <fieldset><legend>Home Assistant</legend>
+      <div class="row two"><span>Status</span><b id="st-status">Demo</b></div>
+      <div class="row two"><span>Data</span><select id="st-source"><option value="auto">Real data from Home Assistant</option><option value="demo">Demo (pretend printer)</option></select></div>
+      <div class="row two"><span>Address</span><input type="text" id="st-haurl" placeholder="Leave empty when BMO is hosted on Home Assistant" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <div class="row two"><span>Access token</span><input type="text" id="st-hatoken" placeholder="Optional" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+      <div class="row two"><span></span><div class="inline"><button class="btn" id="st-connect">Connect and find my printer</button></div></div>
+    </fieldset>
+  </div>
+
+</div>
+
+<script>
+(() => {
+'use strict';
+const TAU = Math.PI * 2;
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rand = (a, b) => a + Math.random() * (b - a);
+
+/* ------------------------------------------------------------------ settings */
+const KEY = 'bmo.settings.v1';
+const DEFAULTS = {
+  weights: { idle: 60, happy: 10, joy: 8, pleased: 8, excited: 5, sleep: 6, scared: 2, angry: 2, bored: 4, grumpy: 3, cry: 2, teary: 3, read: 7 },
+  energy: 50, nightSleep: false, nightFrom: 23, nightTo: 7, printView: 'bar',
+  source: location.protocol === 'file:' ? 'demo' : 'auto', haUrl: '', haToken: '', dashPath: '/', sound: true, snapMin: 10
+};
+function loadSettings() {
+  let s = {};
+  try { s = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) {}
+  const out = JSON.parse(JSON.stringify(DEFAULTS));
+  for (const k in out) {
+    if (k === 'weights') { for (const w in out.weights) if (typeof (s.weights || {})[w] === 'number') out.weights[w] = s.weights[w]; }
+    else if (s[k] !== undefined) out[k] = s[k];
+  }
+  return out;
+}
+function saveSettings() { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} }
+let S = loadSettings();
+if (S.printView === 'timer') S.printView = 'bar';      // the big timer page no longer exists
+let fallback = false;                                  // true = Home Assistant not found, so show the pretend printer
+const isDemo = () => S.source === 'demo' || fallback;
+
+/* ------------------------------------------------------------------ face drawing
+   Base canvas is 1280 x 720 (the Switch screen). That is also the size of the Figma face
+   frames (Rosto-01 ... Rosto-30), so the numbers below are positions measured on those frames. */
+const BG = '#c1f9de', INK = '#000', G = '#1e8e3c', GL = '#06cf5f', GOLD = '#feb801', ORANGE = '#ffa800', TEAR = '#35b362', STREAM = '#66d7a9', RIM = '#93e8c7';
+const LX = 333, RX = 946, EY = 271, MX = 640, SW = 15;   // eye centres, eye height, mouth centre, line thickness
+const cv = $('#face'), ctx = cv.getContext('2d');
+let K = 1, OX = 0, OY = 0;
+
+function fitCanvas() {
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const w = cv.clientWidth, h = cv.clientHeight;
+  if (!w || !h) return;
+  cv.width = Math.round(w * dpr); cv.height = Math.round(h * dpr);
+  K = Math.min(cv.width / 1280, cv.height / 720);
+  OX = (cv.width - 1280 * K) / 2; OY = (cv.height - 720 * K) / 2;
+  paint();
+}
+
+let LKX = 0, LKY = 0;                                 // where BMO is looking (set by paint)
+let EKX = 0;                                          // the same, as used by the eyes (mirrored when a face is flipped)
+function starPath(points, R, r, a0) {                 // a star with "points" tips
+  ctx.beginPath();
+  for (let i = 0; i < points * 2; i++) { const a = a0 + i * Math.PI / points, q = i % 2 ? r : R; ctx[i ? 'lineTo' : 'moveTo'](Math.cos(a) * q, Math.sin(a) * q); }
+  ctx.closePath();
+}
+function soft(color, w) { ctx.fillStyle = color; ctx.strokeStyle = color; ctx.lineWidth = w; ctx.lineJoin = 'round'; ctx.fill(); ctx.stroke(); ctx.strokeStyle = INK; }   // filled shape with rounded corners
+
+function eye(e, x, d, closed, sq) {                   // d = 1 for the left eye, -1 for the right eye (mirrors the shape). sq = how far the eye is squashed shut (1 = open)
+  ctx.save();
+  ctx.translate(x + (e.dx || 0) + EKX * 0.65, EY + (e.dy || 0) + LKY * 0.65);
+  if (e.rot) ctx.rotate(e.rot);
+  if (e.s) ctx.scale(e.s, e.s);
+  if (sq != null && sq !== 1) ctx.scale(1, Math.max(0.02, sq));
+  ctx.lineWidth = SW; ctx.fillStyle = INK;
+  const t = closed ? 'line' : e.t;
+  if (t === 'dot') {                                  // Rosto-01: the normal eye
+    ctx.beginPath(); ctx.ellipse(0, 0, e.rx || 37, e.ry || 42, 0, 0, TAU); ctx.fill();
+  } else if (t === 'line') {                          // blink
+    ctx.beginPath(); ctx.moveTo(-40, 0); ctx.lineTo(40, 0); ctx.stroke();
+  } else if (t === 'u') {                             // Rosto-04: closed, smiling
+    ctx.beginPath(); ctx.moveTo(-64, -40); ctx.bezierCurveTo(-58, 67, 58, 67, 64, -40); ctx.stroke();
+  } else if (t === 'chev') {                          // Rosto-19: > <
+    ctx.scale(d, 1); ctx.lineWidth = 44; ctx.lineJoin = 'miter'; ctx.miterLimit = 10;
+    ctx.beginPath(); ctx.moveTo(-48, -102); ctx.lineTo(64, 10.5); ctx.lineTo(-48, 123); ctx.stroke();
+  } else if (t === 'star') {                          // Rosto-20
+    starPath(5, 153, 64, -Math.PI / 2); soft(GOLD, 20);
+  } else if (t === 'spark') {                         // Rosto-23: four-point twinkle
+    starPath(4, 161, 43, -Math.PI / 2);
+    soft(ORANGE, 14);
+  } else if (t === 'bars') {                          // Rosto-08: eye squeezed between two lids
+    ctx.beginPath(); ctx.arc(e.px == null ? -49.5 : e.px, 0, 25.5, 0, TAU); ctx.fill();
+    ctx.lineWidth = 12; ctx.beginPath(); ctx.moveTo(-101.5, -23); ctx.lineTo(101.5, -23); ctx.moveTo(-84.5, 22.5); ctx.lineTo(87.5, 22.5); ctx.stroke();
+  } else if (t === 'cap') {                           // Rosto-12: shut tight, tears pouring out
+    const xs = e.wave ? -1 : 1;                       // wave = mirror the stream, so it seems to flow
+    const L = [-63, -82, -90, -85, -67, -61, -74, -78, -61, -41, -41, -59, -69, -69], R = [62, 79, 68, 60, 75, 92, 96, 89, 79, 80, 97, 114, 110, 110];
+    const n = L.length; ctx.beginPath(); ctx.moveTo(xs * L[0], 0);
+    for (let i = 1; i < n - 1; i++) ctx.quadraticCurveTo(xs * L[i], i * 40, xs * (L[i] + L[i + 1]) / 2, i * 40 + 20);
+    ctx.lineTo(xs * L[n - 1], (n - 1) * 40); ctx.lineTo(xs * R[n - 1], (n - 1) * 40);
+    for (let i = n - 2; i > 0; i--) ctx.quadraticCurveTo(xs * R[i], i * 40, xs * (R[i] + R[i - 1]) / 2, i * 40 - 20);
+    ctx.lineTo(xs * R[0], 0); ctx.closePath();
+    ctx.fillStyle = STREAM; ctx.fill(); ctx.strokeStyle = RIM; ctx.lineWidth = 6; ctx.stroke(); ctx.strokeStyle = INK;
+    ctx.beginPath(); ctx.moveTo(-70, 2); ctx.quadraticCurveTo(0, -60, 70, 2); ctx.closePath(); ctx.fill();          // fill right up under the eyelid
+    ctx.lineWidth = 19; ctx.beginPath(); ctx.moveTo(-77.5, 0); ctx.quadraticCurveTo(0, -60, 77.5, 0); ctx.stroke();
+  } else if (t === 'spiral') {                        // Rosto-24: dizzy
+    ctx.lineWidth = 31; ctx.beginPath();
+    const b = 8.42, T = 17.4;                         // b = how fast it widens, T = how far it winds
+    for (let a = 0.3; a <= T; a += 0.1) { const q = a - T + 0.09; ctx.lineTo(Math.cos(q) * b * a, Math.sin(q) * b * a); }
+    ctx.stroke();
+  } else if (t === 'lid') {                           // Rosto-16: half closed
+    ctx.save(); ctx.beginPath(); ctx.rect(-200, -36, 400, 200); ctx.clip();
+    ctx.beginPath(); ctx.arc(e.px == null ? 61 : e.px, 8, 57, 0, TAU); ctx.fill(); ctx.restore();
+    ctx.lineWidth = 22; ctx.beginPath(); ctx.moveTo(-125, -36); ctx.lineTo(132, -36); ctx.stroke();
+  } else if (t === 'teary') {                         // Rosto-06: big shiny eye with a tear under it
+    ctx.beginPath(); ctx.ellipse(0, 0, 48, 82, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(-20.5, -43.5, 14, 20, 0.2, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.ellipse(2.5, -25, 7, 8.5, 0, 0, TAU); ctx.fill();
+    const ty = 86 + (e.tear || 0), k = e.ts || 1;     // tear = how far the drop has slid down, ts = how big it has grown
+    const gr = ctx.createLinearGradient(0, ty - 21 * k, 0, ty + 21 * k); gr.addColorStop(0, '#2b9d55'); gr.addColorStop(0.55, '#4fc98a'); gr.addColorStop(1, '#63dba0');
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.ellipse(2, ty, 35 * k, 21 * k, 0, 0, TAU); ctx.fill();
+    ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(2 - 20 * k, ty - 11 * k, 13 * k, 8 * k, -0.1, 0, TAU); ctx.fill();
+  } else if (t === 'x') {                             // Rosto-25: knocked out
+    ctx.lineCap = 'butt'; ctx.lineWidth = 70; ctx.beginPath(); ctx.moveTo(-111, -111); ctx.lineTo(111, 111); ctx.moveTo(111, -111); ctx.lineTo(-111, 111); ctx.stroke();
+  } else if (t === 'sad') {                           // Rosto-11: shut tight, crying
+    ctx.scale(d, 1); ctx.lineWidth = 17;
+    ctx.beginPath(); ctx.moveTo(-124, -4); ctx.quadraticCurveTo(0, 102, 124, -4); ctx.stroke();
+  }
+  ctx.restore();
+}
+
+function inside(p, o) {                               // paint the inside of an open mouth: tongue, teeth, then the outline
+  ctx.fillStyle = G; ctx.fill(p);
+  ctx.save(); ctx.clip(p);
+  if (o.tongue) { ctx.fillStyle = GL; ctx.beginPath(); ctx.ellipse(o.tongue[0], o.tongue[1], o.tongue[2], o.tongue[3], 0, 0, TAU); ctx.fill(); }
+  if (o.teeth) { const tl = o.tl || 10; ctx.fillStyle = '#fff'; ctx.fillRect(-1280, -720, 2560, 720 + o.teeth); ctx.lineWidth = tl; ctx.beginPath(); ctx.moveTo(-1280, o.teeth + tl / 2); ctx.lineTo(1280, o.teeth + tl / 2); ctx.stroke(); }
+  ctx.restore(); ctx.lineWidth = o.lw || 13; ctx.stroke(p);
+}
+
+function mouth(m) {
+  ctx.save();
+  ctx.translate(m.dx || 0, m.dy || 0);
+  if (m.s) { ctx.translate(MX, m.cy || 500); ctx.scale(m.s, m.s); ctx.translate(-MX, -(m.cy || 500)); }
+  ctx.lineWidth = SW;
+  const t = m.t;
+  if (t === 'smile') {                                // Rosto-01 (sag below 0 = frown, Rosto-03)
+    const w = m.w || 115, y = m.y || 440, sag = m.sag == null ? 44 : m.sag;
+    if (Math.abs(sag) < 1) { ctx.beginPath(); ctx.moveTo(MX - w, y); ctx.lineTo(MX + w, y); ctx.stroke(); ctx.restore(); return; }   // (flat, on the way between a smile and a frown)
+    const R = (w * w + sag * sag) / (2 * Math.abs(sag)), a = Math.asin(Math.min(1, w / R)), up = sag < 0;   // a piece of a circle
+    ctx.beginPath(); ctx.arc(MX, y + sag + (up ? R : -R), R, (up ? -1 : 1) * Math.PI / 2 - a, (up ? -1 : 1) * Math.PI / 2 + a); ctx.stroke();
+  } else if (t === 'line') {
+    const w = m.w || 70, y = m.y || 462;
+    ctx.beginPath(); ctx.moveTo(MX - w, y); ctx.lineTo(MX + w, y); ctx.stroke();
+  } else if (t === 'grin') {                          // Rosto-20: huge grin
+    const p = new Path2D();
+    p.moveTo(470, 522); p.bezierCurveTo(470, 478, 510, 458, 545, 460); p.bezierCurveTo(590, 462, 606, 490, 641, 490);
+    p.bezierCurveTo(676, 490, 692, 462, 737, 460); p.bezierCurveTo(772, 458, 812, 478, 812, 522);
+    p.bezierCurveTo(812, 590, 730, 628, 641, 628); p.bezierCurveTo(552, 628, 470, 590, 470, 522); p.closePath();
+    inside(p, { teeth: 516, tongue: [641, 650, 130, 95] });
+  } else if (t === 'oteeth') {                        // Rosto-23
+    const p = new Path2D(); p.ellipse(MX, 537.5, 67.5, 76, 0, 0, TAU); inside(p, { teeth: 504 });
+  } else if (t === 'bean') {                          // Rosto-24: wobbly
+    const p = new Path2D();
+    p.moveTo(537, 516); p.bezierCurveTo(537, 476, 590, 464, 639, 464); p.bezierCurveTo(690, 464, 741, 478, 741, 516);
+    p.bezierCurveTo(741, 545, 722, 551, 708, 551); p.bezierCurveTo(685, 551, 668, 532, 639, 532); p.bezierCurveTo(610, 532, 592, 551, 570, 551);
+    p.bezierCurveTo(552, 551, 537, 543, 537, 516); p.closePath();
+    inside(p, { lw: m.lw || 8 });
+  } else if (t === 'cry') {                           // Rosto-11
+    const p = new Path2D();
+    p.moveTo(531, 540); p.bezierCurveTo(531, 470, 590, 442, 640, 442); p.bezierCurveTo(690, 442, 749, 470, 749, 540);
+    p.bezierCurveTo(749, 570, 728, 577, 712, 577); p.bezierCurveTo(685, 577, 668, 555, 640, 555); p.bezierCurveTo(612, 555, 595, 577, 568, 577);
+    p.bezierCurveTo(552, 577, 531, 570, 531, 540); p.closePath();
+    inside(p, { teeth: 469, tongue: [595, 578, 88, 60] });
+  } else if (t === 'cat') {                           // Rosto-05: pleased little smile between two cheeks
+    ctx.lineWidth = 14; ctx.beginPath(); ctx.moveTo(507, 422); ctx.quadraticCurveTo(548, 471, 507, 520); ctx.moveTo(775, 422); ctx.quadraticCurveTo(734, 471, 775, 520);
+    ctx.moveTo(527, 473); ctx.quadraticCurveTo(641, 562, 755, 473); ctx.stroke();
+  } else if (t === 'pout') {                          // Rosto-06: wobbly lip
+    ctx.lineWidth = 5; ctx.beginPath(); ctx.moveTo(526, 588); ctx.bezierCurveTo(524, 620, 540, 631, 580, 631); ctx.moveTo(755, 588); ctx.bezierCurveTo(757, 620, 741, 631, 701, 631); ctx.stroke();
+    const p = new Path2D();
+    p.moveTo(559.5, 572); p.bezierCurveTo(559.5, 525, 600, 496.5, 640.5, 496.5); p.bezierCurveTo(681, 496.5, 721.5, 525, 721.5, 572);
+    p.bezierCurveTo(721.5, 590, 708, 602.5, 692, 602.5); p.bezierCurveTo(672, 602.5, 662, 590.5, 640.5, 590.5); p.bezierCurveTo(619, 590.5, 609, 602.5, 589, 602.5);
+    p.bezierCurveTo(573, 602.5, 559.5, 590, 559.5, 572); p.closePath();
+    ctx.fillStyle = G; ctx.fill(p); ctx.save(); ctx.clip(p);
+    const q = new Path2D(); q.moveTo(604, 600); q.bezierCurveTo(606, 560, 640, 539, 668, 539); q.bezierCurveTo(700, 539, 724, 556, 724, 584); q.lineTo(724, 640); q.lineTo(604, 640); q.closePath();
+    ctx.fillStyle = GL; ctx.fill(q); ctx.lineWidth = 8; ctx.stroke(q); ctx.restore();
+    ctx.lineWidth = 9; ctx.stroke(p);
+  } else if (t === 'bar') {                           // Rosto-25
+    ctx.fillStyle = INK; ctx.fillRect(497, 497, 284, 65);
+  } else if (t === 'joy') {                           // the big open smile from the cartoon
+    ctx.translate(630, 468); ctx.scale(0.975, 0.96); ctx.translate(-630, -468);
+    const p = new Path2D();
+    p.moveTo(445, 457); p.bezierCurveTo(445, 420, 480, 403, 512, 403); p.bezierCurveTo(560, 403, 590, 414, 640, 414); p.bezierCurveTo(690, 414, 720, 398, 757, 398);
+    p.bezierCurveTo(793, 398, 816, 422, 816, 454); p.bezierCurveTo(816, 508, 720, 539, 630, 539); p.bezierCurveTo(532, 539, 445, 513, 445, 457); p.closePath();
+    ctx.fillStyle = G; ctx.fill(p); ctx.save(); ctx.clip(p);
+    ctx.fillStyle = GL; ctx.beginPath(); ctx.ellipse(645, 562, 98, 72, 0, 0, TAU); ctx.fill();
+    const q = new Path2D(); q.moveTo(482, 380); q.lineTo(482, 432); q.quadraticCurveTo(640, 462, 830, 416); q.lineTo(830, 380); q.closePath();
+    ctx.fillStyle = '#fff'; ctx.fill(q); ctx.lineWidth = 8; ctx.stroke(q); ctx.restore();
+    ctx.lineWidth = 13; ctx.stroke(p);
+  } else if (t === 'talk') {                          // a mouth that can open and close. open = 0 is the idle smile, open = 1 is the big open smile (the Joy mouth)
+    const o = m.open == null ? 1 : m.open;
+    if (o <= 0.05) { const R = (115 * 115 + 44 * 44) / 88, a = Math.asin(115 / R); ctx.beginPath(); ctx.arc(MX, 484 - R, R, Math.PI / 2 - a, Math.PI / 2 + a); ctx.stroke(); }   // closed: exactly the idle smile
+    else {
+      // the Joy mouth, squeezed toward the size of the smile. As it closes it also bends into the curve of the smile, so closing ends exactly on the idle mouth
+      const sx = 0.975 * (0.66 + 0.34 * o), sy = 0.96 * (0.2 + 0.8 * o), bend = 22 * Math.pow(1 - o, 1.2);
+      const T = (x, y) => { const tx = 630 + (x - 630) * sx, d = (tx - 636) / 122; return [tx, 468 + (y - 468) * sy + bend * (1 - 2 * d * d)]; };
+      const C = (q, pts) => q.bezierCurveTo(...T(pts[0], pts[1]), ...T(pts[2], pts[3]), ...T(pts[4], pts[5]));
+      const p = new Path2D(); p.moveTo(...T(445, 457));
+      [[445, 420, 480, 403, 512, 403], [560, 403, 590, 414, 640, 414], [690, 414, 720, 398, 757, 398], [793, 398, 816, 422, 816, 454], [816, 508, 720, 539, 630, 539], [532, 539, 445, 513, 445, 457]].forEach(pts => C(p, pts));
+      p.closePath();
+      ctx.fillStyle = G; ctx.fill(p); ctx.save(); ctx.clip(p);
+      const tg = T(645, 562); ctx.fillStyle = GL; ctx.beginPath(); ctx.ellipse(tg[0], tg[1], 98 * sx, 72 * sy, 0, 0, TAU); ctx.fill();
+      const q = new Path2D(); q.moveTo(...T(482, 380)); q.lineTo(...T(482, 432)); q.quadraticCurveTo(...T(640, 462), ...T(830, 416)); q.lineTo(...T(830, 380)); q.closePath();
+      ctx.fillStyle = '#fff'; ctx.fill(q); ctx.lineWidth = 8 * Math.min(1, 0.45 + o); ctx.stroke(q); ctx.restore();
+      ctx.lineWidth = 12.6; ctx.stroke(p);
+    }
+  } else if (t === 'hmph') {                          // Rosto-16: not amused
+    ctx.beginPath(); ctx.moveTo(555, 571); ctx.bezierCurveTo(592, 494, 702, 470, 788, 500); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(835, 442); ctx.bezierCurveTo(778, 478, 778, 540, 838, 572); ctx.stroke();
+  } else if (t === 'arch') {                          // Rosto-17: scared
+    ctx.translate(MX, 447); ctx.rotate(0.263);        // the face is tilted; the mouth stays upright
+    const p = new Path2D(); p.moveTo(-66, 62); p.bezierCurveTo(-74, -30, -30, -52, 8, -48); p.bezierCurveTo(46, -44, 70, -20, 89, 22);
+    ctx.lineWidth = 74; ctx.stroke(p);
+    ctx.lineWidth = 60; ctx.strokeStyle = G; ctx.stroke(p);
+    ctx.save(); ctx.beginPath(); ctx.moveTo(-120, -31); ctx.lineTo(70, -72); ctx.lineTo(70, -140); ctx.lineTo(-120, -140); ctx.closePath(); ctx.clip();
+    ctx.strokeStyle = '#e4e4e4'; ctx.stroke(p); ctx.restore();                                   // teeth
+    ctx.strokeStyle = INK; ctx.lineWidth = 6; ctx.beginPath(); ctx.moveTo(-66, -43); ctx.lineTo(52, -68); ctx.stroke();
+  } else if (t === 'roar') {                          // Rosto-07 and Rosto-12: big shouting mouth (flip = tongue on the other side)
+    ctx.translate(m.cx || 603, 0); if (m.flip) ctx.scale(-1, 1);
+    const p = new Path2D();
+    p.moveTo(-171, 505); p.bezierCurveTo(-171, 440, -95, 409, 0, 409); p.bezierCurveTo(95, 409, 171, 440, 171, 505);
+    p.bezierCurveTo(171, 555, 140, 577, 112, 577); p.bezierCurveTo(70, 577, 50, 538, 0, 538); p.bezierCurveTo(-50, 538, -70, 577, -112, 577);
+    p.bezierCurveTo(-140, 577, -171, 555, -171, 505); p.closePath();
+    inside(p, { teeth: 445, tl: 13, tongue: [-83, 590, 150, 88] });
+  } else if (t === 'archline') {                      // Rosto-08: long face
+    const cx = m.cx || 544, w = m.w || 126.5, y = m.y || 404.5, h = m.h || 103;
+    ctx.beginPath(); ctx.moveTo(cx - w, y); ctx.bezierCurveTo(cx - w * 0.7, y - h * 0.78, cx - w * 0.31, y - h, cx, y - h); ctx.bezierCurveTo(cx + w * 0.31, y - h, cx + w * 0.7, y - h * 0.78, cx + w, y); ctx.stroke();
+  } else if (t === 'small') {                         // sleeping
+    const p = new Path2D(); p.ellipse(MX, m.y || 472, m.rx || 22, m.ry || 15, 0, 0, TAU); inside(p, { lw: 12 });
+  }
+  ctx.restore();
+}
+
+function extras(p) {
+  ctx.lineWidth = SW; ctx.strokeStyle = INK;
+  if (p.brow === 'angry') {                           // Rosto-07
+    ctx.lineWidth = 18; ctx.beginPath(); ctx.moveTo(281, 141); ctx.lineTo(420, 241); ctx.moveTo(970, 141); ctx.lineTo(830, 241); ctx.stroke();
+  }
+  if (p.brow === 'sad') {                             // Rosto-11
+    ctx.lineWidth = 14; ctx.beginPath();
+    ctx.moveTo(206, 174); ctx.quadraticCurveTo(318, 172, 366, 74); ctx.moveTo(1074, 174); ctx.quadraticCurveTo(962, 172, 914, 74); ctx.stroke();
+  }
+  if (p.zig) {                                        // Rosto-17: shaking
+    ctx.lineWidth = 10;
+    for (const sx of [LX - 27, RX + 27]) {
+      ctx.beginPath(); ctx.moveTo(sx - 93, EY + 111); ctx.lineTo(sx - 47, EY + 94); ctx.lineTo(sx - 51, EY + 124); ctx.lineTo(sx + 27, EY + 95); ctx.lineTo(sx + 24, EY + 113); ctx.lineTo(sx + 94, EY + 89); ctx.stroke();
+    }
+    ctx.lineJoin = 'round';
+  }
+  if (p.brow === 'grumpy') {                          // Rosto-09: heavy brows with a little hook, and cheek lines
+    for (const d of [1, -1]) {
+      const X = v => d === 1 ? v : 1280 - v;
+      ctx.lineWidth = 10; ctx.beginPath(); ctx.moveTo(X(249), 257); ctx.lineTo(X(405), 283); ctx.quadraticCurveTo(X(429), 287, X(430), 272); ctx.stroke();
+      ctx.lineWidth = 4; ctx.beginPath(); ctx.moveTo(X(445), 293); ctx.lineTo(X(457), 279); ctx.moveTo(X(356), 417); ctx.quadraticCurveTo(X(380), 404, X(395), 388); ctx.stroke();
+    }
+  }
+  if (p.brow === 'worry') {                           // Rosto-06: thin worried brows
+    ctx.lineWidth = 7; ctx.beginPath(); ctx.moveTo(324, 157); ctx.bezierCurveTo(380, 166, 450, 150, 475, 82); ctx.moveTo(956, 157); ctx.bezierCurveTo(900, 166, 830, 150, 805, 82);
+    ctx.moveTo(770, 62); ctx.quadraticCurveTo(770, 105, 798, 124); ctx.stroke();
+  }
+  if (p.brow === 'cry') {                             // Rosto-12
+    ctx.lineWidth = 9; ctx.beginPath(); ctx.moveTo(245, 83); ctx.lineTo(385, 185); ctx.moveTo(1035, 83); ctx.lineTo(895, 185); ctx.stroke();
+  }
+  if (p.tears != null) {                              // Rosto-11
+    for (const [tx, ty] of [[172, 389], [162, 510], [155, 626]]) for (const sx of [tx, 1280 - tx]) {
+      const y = ty + p.tears;
+      ctx.beginPath(); ctx.moveTo(sx, y - 20); ctx.lineTo(sx + 24, y + 16); ctx.lineTo(sx - 24, y + 16); ctx.closePath(); soft(TEAR, 18);
+    }
+  }
+  if (p.z) {
+    const zs = [[1052, 186, 60], [1112, 118, 80], [1184, 46, 102]];
+    ctx.fillStyle = INK; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    for (let i = p.z0 || 0; i < p.z; i++) { ctx.font = '900 ' + zs[i][2] + 'px ui-rounded, system-ui, sans-serif'; ctx.fillText('z', zs[i][0], zs[i][1]); }
+  }
+}
+
+function drawCamera(p) {                              // BMO's camera, held in front of the right eye. p.cam = 2 is the moment of the flash
+  const cx = 925, cy = 330 + (p.camDy || 0), w = 360, h = 230, x = cx - w / 2, y = cy - h / 2;
+  ctx.save(); ctx.lineWidth = 12; ctx.strokeStyle = INK; ctx.lineJoin = 'round';
+  const rr = (X, Y, W, H, R) => { ctx.beginPath(); ctx.moveTo(X + R, Y); ctx.arcTo(X + W, Y, X + W, Y + H, R); ctx.arcTo(X + W, Y + H, X, Y + H, R); ctx.arcTo(X, Y + H, X, Y, R); ctx.arcTo(X, Y, X + W, Y, R); ctx.closePath(); };
+  if (p.cam === 2) {                                  // flash!
+    ctx.save(); ctx.translate(x + w - 28, y - 22); starPath(8, 150, 70, -Math.PI / 2); ctx.fillStyle = '#fff6b8'; ctx.fill();
+    starPath(8, 96, 44, -Math.PI / 2 + 0.39); ctx.fillStyle = GOLD; ctx.fill(); ctx.lineWidth = 9; ctx.stroke(); ctx.restore();
+  }
+  rr(x + 44, y - 30, 120, 50, 12); ctx.fillStyle = '#8e98a6'; ctx.fill(); ctx.stroke();                 // viewfinder bump
+  rr(x + w - 96, y - 18, 56, 30, 8); ctx.fillStyle = '#e5484d'; ctx.fill(); ctx.stroke();               // shutter button
+  rr(x, y, w, h, 30); ctx.fillStyle = '#e3e6ea'; ctx.fill();                                            // body
+  ctx.save(); ctx.clip(); ctx.fillStyle = '#8e98a6'; ctx.fillRect(x, y, w, 58); ctx.lineWidth = 8; ctx.beginPath(); ctx.moveTo(x, y + 58); ctx.lineTo(x + w, y + 58); ctx.stroke(); ctx.restore();
+  rr(x, y, w, h, 30); ctx.stroke();
+  ctx.lineWidth = 7; rr(x + w - 92, y + 14, 62, 30, 8); ctx.fillStyle = p.cam === 2 ? '#fff' : '#fff3a6'; ctx.fill(); ctx.stroke();   // flash window
+  ctx.beginPath(); ctx.arc(x + 36, y + 30, 10, 0, TAU); ctx.fillStyle = '#e5484d'; ctx.fill();
+  const lx = cx + 6, ly = cy + 26;                    // lens
+  ctx.lineWidth = 12; ctx.beginPath(); ctx.arc(lx, ly, 84, 0, TAU); ctx.fillStyle = '#2b2f38'; ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.arc(lx, ly, 62, 0, TAU); ctx.fillStyle = '#525b6b'; ctx.fill();
+  const g = ctx.createRadialGradient(lx - 14, ly - 16, 4, lx, ly, 46); g.addColorStop(0, '#9cc6f2'); g.addColorStop(1, '#2c5a96');
+  ctx.beginPath(); ctx.arc(lx, ly, 44, 0, TAU); ctx.fillStyle = g; ctx.fill(); ctx.lineWidth = 7; ctx.stroke();
+  ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.ellipse(lx - 16, ly - 18, 13, 8, -0.6, 0, TAU); ctx.fill(); ctx.beginPath(); ctx.arc(lx + 14, ly + 16, 5, 0, TAU); ctx.fill();
+  ctx.restore();
+}
+
+// The book BMO reads. Each time BMO starts reading, it picks one of these titles and one of these cover colours (never the same twice in a row).
+const BOOK_TITLES = [['เคล็ดลับ', 'การเป็นมนุษย์'], ['สัจธรรม', '3D Print'], ['ฟิลาเมนต์หมด', 'ใจก็หมด'], ['วิธีเลี้ยงมนุษย์', 'ให้เชื่อง'], ['101 ข้ออ้าง', 'ตอนตื่นสาย'], ['คู่มือ', 'ทำตัวน่ารัก']];
+const BOOK_COLORS = [                                 // cover, edge, spine, oval
+  ['#e05650', '#b9403b', '#ea5d55', '#e8706a'],       // red
+  ['#4f7fd6', '#3a63b0', '#5c8ce2', '#6f98e4'],       // blue
+  ['#8d64c8', '#6f4aa6', '#9b72d6', '#a585d8'],       // purple
+  ['#e9a03a', '#c27f22', '#f2ad48', '#f1b763']];      // orange
+const BOOK = { title: BOOK_TITLES[0], color: BOOK_COLORS[0] };
+function newBook() { BOOK.title = pickFresh('bookTitle', BOOK_TITLES); BOOK.color = pickFresh('bookColor', BOOK_COLORS); }
+function drawBook(dy, turn) {                         // an open book seen from behind, held up in front of BMO's mouth. dy = how far it has slid down, turn = a page turning over (0 ... 1)
+  const [COV, EDGE, SPINE, OVAL] = BOOK.color, CREAM = '#fbe3cf', PAGE = '#f1d6c0', LINE = '#8a5a45', K = 1.05;
+  ctx.save(); ctx.translate(640 - 338.5 * K, 522 - 197 * K + dy); ctx.scale(K, K);   // everything below is drawn at the size of your picture (a little bigger), low enough that the smile shows above the pages
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  const S = [334, 276], TIPS = [[80, 160], [102, 144], [122, 131], [152, 118]];
+  for (const side of [1, -1]) {                       // the pages, fanned out above both covers (the right side is the left side mirrored)
+    ctx.save(); if (side < 0) { ctx.translate(677, 0); ctx.scale(-1, 1); }
+    ctx.beginPath(); ctx.moveTo(S[0], S[1]); ctx.quadraticCurveTo(230, 150, 152, 118); ctx.lineTo(80, 160); ctx.lineTo(68, 197); ctx.lineTo(302, 283); ctx.closePath();
+    ctx.fillStyle = PAGE; ctx.fill(); ctx.strokeStyle = LINE; ctx.lineWidth = 3; ctx.stroke();
+    ctx.lineWidth = 2;
+    for (const [tx, ty] of TIPS.slice(0, 3)) { ctx.beginPath(); ctx.moveTo(S[0] - 6, S[1] + 2); ctx.quadraticCurveTo((S[0] + tx) / 2 + 10, (S[1] + ty) / 2 - 32, tx, ty); ctx.stroke(); }
+    ctx.restore();
+  }
+  if (turn > 0.02 && turn < 0.98) {                   // one page turning: it rises from the right, stands up in the middle for a moment, then falls to the left
+    const f = turn < 0.5 ? (1 - Math.pow(1 - turn * 2, 2)) / 2 : 0.5 + Math.pow((turn - 0.5) * 2, 2) / 2, a = Math.PI * f, c = Math.cos(a), sn = Math.sin(a);
+    const bx = 338, by = 272, tx = bx + 236 * c + 30 * sn, ty = by - 120 * Math.abs(c) - 205 * sn, mx = (bx + tx) / 2, my = (by + ty) / 2;
+    const len = Math.hypot(tx - bx, ty - by) || 1, nx = -(ty - by) / len, ny = (tx - bx) / len, w = 24 + 16 * sn, curl = 30 * sn;
+    ctx.beginPath(); ctx.moveTo(bx - 6, by + 4); ctx.quadraticCurveTo(mx + nx * w + curl, my + ny * w - curl, tx, ty); ctx.quadraticCurveTo(mx - nx * w * 0.4 + curl, my - ny * w * 0.4 - curl, bx + 6, by + 4); ctx.closePath();
+    ctx.fillStyle = PAGE; ctx.fill(); ctx.strokeStyle = LINE; ctx.lineWidth = 2.5; ctx.stroke();
+  }
+  const scoop = (pts, r) => {                         // a frame with scooped-in corners, like the gold line on the cover
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const c = pts[i], pv = pts[(i + pts.length - 1) % pts.length], nx = pts[(i + 1) % pts.length];
+      const a1 = Math.atan2(pv[1] - c[1], pv[0] - c[0]), a2 = Math.atan2(nx[1] - c[1], nx[0] - c[0]);
+      let d = a2 - a1; while (d > Math.PI) d -= TAU; while (d <= -Math.PI) d += TAU;
+      ctx.arc(c[0], c[1], r, a1, a2, d < 0);
+    }
+    ctx.closePath();
+  };
+  for (const side of [1, -1]) {                       // the two covers
+    ctx.save(); if (side < 0) { ctx.translate(677, 0); ctx.scale(-1, 1); }
+    ctx.beginPath(); ctx.moveTo(66, 197); ctx.lineTo(306, 284); ctx.lineTo(306, 1100); ctx.lineTo(66, 1100); ctx.closePath();
+    ctx.fillStyle = COV; ctx.fill(); ctx.strokeStyle = EDGE; ctx.lineWidth = 5; ctx.stroke();
+    ctx.fillStyle = OVAL; ctx.beginPath(); ctx.ellipse(188, 430, 62, 124, 0, 0, TAU); ctx.fill();
+    scoop([[97, 247], [279, 313], [279, 640], [97, 575]], 15); ctx.strokeStyle = CREAM; ctx.lineWidth = 2.5; ctx.stroke();
+    ctx.restore();
+  }
+  // the title, on the front cover (the right one). It leans a little with the cover
+  ctx.save(); ctx.translate(500, 332); ctx.transform(1, -0.16, 0, 1, 0, 0); ctx.fillStyle = CREAM; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+  BOOK.title.forEach((line, i) => {
+    let size = i ? 30 : 34; ctx.font = '800 ' + size + 'px "Noto Sans Thai", "Leelawadee UI", Tahoma, ui-rounded, sans-serif';
+    const w = ctx.measureText(line).width; if (w > 176) { size = Math.floor(size * 176 / w); ctx.font = '800 ' + size + 'px "Noto Sans Thai", "Leelawadee UI", Tahoma, ui-rounded, sans-serif'; }
+    ctx.fillText(line, 0, i * 44 - 20);
+  });
+  ctx.restore();
+  // the spine, with its rounded top and two bands
+  ctx.beginPath(); ctx.moveTo(298, 300); ctx.quadraticCurveTo(298, 268, 338, 266); ctx.quadraticCurveTo(378, 268, 378, 300); ctx.lineTo(378, 1100); ctx.lineTo(298, 1100); ctx.closePath();
+  ctx.fillStyle = SPINE; ctx.fill(); ctx.strokeStyle = EDGE; ctx.lineWidth = 5; ctx.stroke();
+  ctx.fillStyle = '#5b2a3a'; ctx.beginPath(); ctx.ellipse(338, 276, 14, 6, 0, 0, TAU); ctx.fill();
+  ctx.strokeStyle = CREAM; ctx.lineWidth = 3;
+  for (const y of [314, 327]) { ctx.beginPath(); ctx.moveTo(301, y); ctx.quadraticCurveTo(338, y + 9, 375, y); ctx.stroke(); }
+  ctx.restore(); ctx.strokeStyle = INK; ctx.lineWidth = SW;
+}
+
+/* --- smooth movement ---
+   BMO does not jump from one pose to the next. Everything that is a number (positions, sizes, turns) glides from the old pose to the new one.
+   When a part changes its SHAPE (round eye -> star eye, smile -> open mouth) the old shape squashes shut and the new one pops open, like a cartoon blink. */
+const lerp = (a, b, u) => a + (b - a) * u;
+const easeIO = u => u < 0.5 ? 4 * u * u * u : 1 - Math.pow(-2 * u + 2, 3) / 2;                 // slow start, slow stop
+const easeBack = u => { const c = 1.9, v = u - 1; return 1 + (c + 1) * v * v * v + c * v * v; };   // goes a little too far, then settles (a "pop")
+const angLerp = (a, b, u) => a + ((((b - a) % TAU) + TAU * 1.5) % TAU - Math.PI) * u;          // turn the short way round
+const EKEYS = ['dx', 'dy', 'rot', 's', 'rx', 'ry', 'px', 'tear', 'ts'], EDEF = { dx: 0, dy: 0, rot: 0, s: 1, tear: 0, ts: 1 }, ETD = { dot: { rx: 37, ry: 42 }, bars: { px: -49.5 }, lid: { px: 61 } };
+const MKEYS = ['dx', 'dy', 's', 'cx', 'w', 'y', 'sag', 'h', 'rx', 'ry', 'lw', 'open'], MDEF = { dx: 0, dy: 0, s: 1 };
+const MTD = { smile: { w: 115, y: 440, sag: 44 }, line: { w: 70, y: 462 }, small: { y: 472, rx: 22, ry: 15 }, archline: { cx: 544, w: 126.5, y: 404.5, h: 103 }, roar: { cx: 603 }, bean: { lw: 8 }, talk: { open: 1 } };
+// The idle smile and the big Joy mouth are the closed and the open end of the same talking mouth, so BMO can open and close it smoothly instead of swapping one for the other.
+const asTalk = m => m.t === 'joy' ? Object.assign({}, m, { t: 'talk', open: 1 }) : (m.t === 'smile' && m.w == null && m.y == null && m.sag == null ? Object.assign({}, m, { t: 'talk', open: 0 }) : m);
+function mouthPair(a, b) { if (a.t === b.t) return [a, b]; const x = asTalk(a), y = asTalk(b); return x.t === y.t ? [x, y] : [a, b]; }
+function mixPart(a, b, u, keys, def, tdef) {          // two parts of the same shape: every number glides from a to b
+  const o = Object.assign({}, b), td = tdef[b.t] || {};
+  for (const k of keys) {
+    if (a[k] == null && b[k] == null) continue;
+    const d = td[k] != null ? td[k] : def[k];
+    if (d == null && (a[k] == null || b[k] == null)) { o[k] = b[k] != null ? b[k] : a[k]; continue; }
+    const x = a[k] == null ? d : a[k], y = b[k] == null ? d : b[k];
+    o[k] = k === 'rot' ? angLerp(x, y, u) : lerp(x, y, u);
+  }
+  if (a.cy != null || b.cy != null) o.cy = a.cy == null ? b.cy : b.cy == null ? a.cy : lerp(a.cy, b.cy, u);
+  return o;
+}
+const mixEye = (a, b, u) => mixPart(a, b, u, EKEYS, EDEF, ETD), mixMouth = (a, b, u) => mixPart(a, b, u, MKEYS, MDEF, MTD);
+const BOOK_DOWN = 470;                                // how far below its place the book waits, out of sight
+const SWAP = 0.4;                                     // a shape change: the old shape closes during the first 40 %, the new one opens during the rest
+function extrasBlend(a, b, e) {                       // brows, shake lines, tears and z's: the ones that stay are drawn as they are, the others fade out or in
+  const same = {}, out = {}, inn = {}; let fo = false, fi = false;
+  if (a.brow === b.brow) same.brow = b.brow; else { if (a.brow) { out.brow = a.brow; fo = true; } if (b.brow) { inn.brow = b.brow; fi = true; } }
+  if (!!a.zig === !!b.zig) same.zig = b.zig; else if (a.zig) { out.zig = 1; fo = true; } else { inn.zig = 1; fi = true; }
+  if (a.tears != null && b.tears != null) same.tears = lerp(a.tears, b.tears, e); else if (a.tears != null) { out.tears = a.tears; fo = true; } else if (b.tears != null) { inn.tears = b.tears; fi = true; }
+  const za = a.z || 0, zb = b.z || 0; same.z = Math.min(za, zb);
+  if (za > zb) { out.z0 = zb; out.z = za; fo = true; } else if (zb > za) { inn.z0 = za; inn.z = zb; fi = true; }
+  extras(same);
+  if (fo && e < 1) { ctx.globalAlpha = 1 - e; extras(out); }
+  if (fi && e > 0) { ctx.globalAlpha = e; extras(inn); }
+  ctx.globalAlpha = 1; ctx.lineWidth = SW; ctx.strokeStyle = INK;
+}
+function drawBlend(a, b, u, lin, sq) {                // the face somewhere between pose a and pose b. u = 0 ... 1, lin = steady speed (for shaking), sq = blink
+  const e = lin ? u : easeIO(u);
+  ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.globalAlpha = 1; ctx.fillStyle = BG; ctx.fillRect(0, 0, cv.width, cv.height);
+  ctx.setTransform(K * FSC, 0, 0, K * FSC, OX + 640 * K * (1 - FSC), OY + 720 * K * (1 - FSC) * FYC);   // FSC < 1 shrinks the face a little when bars are showing; FYC = 1 pushes it down, under the bars at the top
+  ctx.translate(lerp(a.ox || 0, b.ox || 0, e) + LKX * 0.35, lerp(a.oy || 0, b.oy || 0, e) + LKY * 0.35);
+  const rot = lerp(a.rot || 0, b.rot || 0, e);
+  if (rot) { ctx.translate(640, 360); ctx.rotate(rot); ctx.translate(-640, -360); }
+  EKX = LKX;
+  if (b.flip) { ctx.translate(1280, 0); ctx.scale(-1, 1); EKX = -LKX; }      // mirror the whole face (look the other way)
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round'; ctx.lineWidth = SW; ctx.strokeStyle = INK;
+  if (a === b) extras(b); else extrasBlend(a, b, e);
+  // mouth
+  const mp = a.m === b.m ? null : mouthPair(a.m, b.m);
+  if (!mp) mouth(b.m);
+  else if (mp[0].t === mp[1].t) mouth(mixMouth(mp[0], mp[1], e));
+  else {
+    const old = u < SWAP, m = old ? a.m : b.m, k = old ? u / SWAP : (u - SWAP) / (1 - SWAP), sc = old ? 1 - 0.5 * k * k : 0.5 + 0.5 * easeBack(k);
+    const cx = MX + (m.dx || 0), cy = 500 + (m.dy || 0);
+    ctx.save(); ctx.globalAlpha = old ? 1 - k * k : Math.min(1, k * 3); ctx.translate(cx, cy); ctx.scale(sc, sc); ctx.translate(-cx, -cy); mouth(m); ctx.restore(); ctx.globalAlpha = 1;
+  }
+  // eyes
+  for (const [key, x, d] of [['eL', LX, 1], ['eR', RX, -1]]) {
+    const ea = a[key], eb = b[key];
+    if (ea === eb) eye(eb, x, d, false, sq);
+    else if (ea.t === eb.t) eye(mixEye(ea, eb, e), x, d, false, sq);
+    else { const old = u < SWAP, k = old ? u / SWAP : (u - SWAP) / (1 - SWAP); eye(old ? ea : eb, x, d, false, (old ? 1 - 0.94 * k * k : 0.06 + 0.94 * easeBack(k)) * (sq == null ? 1 : sq)); }
+  }
+  // the camera (photo time)
+  if (a.cam || b.cam) {
+    const down = 70, ya = a.cam ? (a.camDy || 0) : (b.camDy || 0) + down, yb = b.cam ? (b.camDy || 0) : (a.camDy || 0) + down;
+    ctx.globalAlpha = a.cam && b.cam ? 1 : (b.cam ? e : 1 - e); drawCamera({ cam: b.cam || a.cam, camDy: lerp(ya, yb, e) }); ctx.globalAlpha = 1;
+  }
+  // the book (reading time): it slides up from below the screen, and slides back down when BMO stops reading
+  if (a.book || b.book) {
+    const ya = a.book ? (a.bookDy || 0) : BOOK_DOWN, yb = b.book ? (b.bookDy || 0) : BOOK_DOWN, fa = a.turn || 0, fb = b.turn || 0;
+    drawBook(lerp(ya, yb, e), fb > fa ? lerp(fa, fb, u) : fb);                 // a page only ever turns forward
+  }
+}
+function drawPose(p, closed) { drawBlend(p, p, 1, true, closed ? 0.06 : 1); }   // one pose, standing still
+
+/* --- the faces: each has 1-5 poses and how long to hold each one (ms). "loop" = pose to go back to after the last one --- */
+const E = (t, o) => Object.assign({ t }, o);
+const both = (t, out, o) => ({ eL: E(t, Object.assign({ dx: -(out || 0) }, o)), eR: E(t, Object.assign({ dx: out || 0 }, o)) });
+const pose = (hold, eyes, m, o) => Object.assign({ hold, m }, eyes, o);
+const SMILE = { t: 'smile' };
+const LOOK = (dx, dy) => ({ eL: E('dot', { dx, dy: dy == null ? 16 : dy }), eR: E('dot', { dx, dy: dy == null ? 16 : dy }) });   // both eyes looking the same way (down at a book)
+// Talking: only the mouth moves, between the idle smile (closed) and the Joy mouth (open). The eyes are separate: either happy "U" eyes, or normal eyes that blink.
+const talkFrames = eyes => [[110, 0.9], [100, 0.18], [95, 0.62], [130, 1], [120, 0], [110, 0.78], [100, 0.28]].map(([hold, open]) => pose(hold, eyes, { t: 'talk', open }));
+const TALK = [talkFrames(both('u')), talkFrames(both('dot'))];   // set 0 = U eyes, set 1 = normal eyes (these blink)
+const EXPR = {
+  idle: { label: 'Idle', dur: [6000, 14000], blink: true, frames: [
+    pose(0, both('dot'), SMILE)] },                                                          // Rosto-01
+  happy: { label: 'Happy', dur: [3200, 5200], frames: [                                    // smiling with the eyes shut, not talking (Rosto-04)
+    pose(1100, both('u'), SMILE),
+    pose(1100, both('u'), SMILE, { oy: -8 })] },
+  excited: { label: 'Excited', dur: [2800, 4400], frames: [
+    pose(260, both('star', 39), { t: 'grin' }),                                              // Rosto-20
+    pose(260, both('star', 39, { s: 1.07, rot: 0.2 }), { t: 'grin' }, { oy: -12 }),
+    pose(260, both('spark', 0), { t: 'oteeth' }),                                            // Rosto-23
+    pose(260, both('spark', 0, { s: 0.86, rot: 0.3 }), { t: 'oteeth' }, { oy: -12 })] },
+  sleep: { label: 'Sleep', dur: [10000, 20000], frames: [
+    pose(850, both('u'), { t: 'line', w: 40, y: 470 }),
+    pose(850, both('u'), { t: 'small', rx: 22, ry: 15 }, { oy: 2, z: 1 }),
+    pose(850, both('u'), { t: 'small', rx: 27, ry: 22 }, { oy: 4, z: 2 }),
+    pose(1000, both('u'), { t: 'small', rx: 22, ry: 15 }, { oy: 2, z: 3 })] },
+  scared: { label: 'Scared', dur: [2400, 3600], frames: [
+    pose(85, both('dot', 27, { rx: 47, ry: 67, rot: 0.1 }), { t: 'arch' }, { rot: -0.263, ox: 44, oy: -60, zig: 1 }),   // Rosto-17
+    pose(85, both('dot', 27, { rx: 47, ry: 67, rot: 0.1 }), { t: 'arch' }, { rot: -0.263, ox: 54, oy: -62, zig: 1 })] },
+  angry: { label: 'Angry', dur: [2800, 4200], frames: [
+    pose(420, both('dot'), { t: 'roar' }, { brow: 'angry' }),                                // Rosto-07
+    pose(160, both('dot'), { t: 'roar', s: 1.06, cy: 493 }, { brow: 'angry', ox: -6, oy: -6 }),
+    pose(160, both('dot'), { t: 'roar', s: 1.06, cy: 493 }, { brow: 'angry', ox: 6, oy: -6 })] },
+  bored: { label: 'Bored', dur: [5000, 8000], frames: [
+    pose(2200, { eL: E('bars', { dx: 38, dy: -74 }), eR: E('bars', { dx: -37, dy: -74 }) }, { t: 'archline', cx: 640 }),                   // Rosto-08, moved to the centre
+    pose(1700, { eL: E('bars', { dx: 38, dy: -74, px: 46 }), eR: E('bars', { dx: -37, dy: -74, px: 46 }) }, { t: 'archline', cx: 640 })] },
+  grumpy: { label: 'Grumpy', dur: [4000, 6000], blink: true, frames: [
+    pose(1300, both('dot', 0, { dy: 65 }), { t: 'bean', s: 0.495, cy: 507.5, dy: 31, lw: 14 }, { brow: 'grumpy' }),                          // Rosto-09
+    pose(260, both('dot', 0, { dy: 65 }), { t: 'bean', s: 0.495, cy: 507.5, dy: 31, dx: -9, lw: 14 }, { brow: 'grumpy' }),
+    pose(260, both('dot', 0, { dy: 65 }), { t: 'bean', s: 0.495, cy: 507.5, dy: 31, dx: 9, lw: 14 }, { brow: 'grumpy' }),
+    pose(260, both('dot', 0, { dy: 65 }), { t: 'bean', s: 0.495, cy: 507.5, dy: 31, dx: -9, lw: 14 }, { brow: 'grumpy' })] },
+  cry: { label: 'Crying', dur: [3500, 5000], frames: [
+    pose(300, both('cap', 70, { dy: -36.5 }), { t: 'roar', cx: 652.5, dy: -55, flip: 1 }, { brow: 'cry' }),                                 // Rosto-12
+    pose(300, both('cap', 70, { dy: -36.5, wave: 1 }), { t: 'roar', cx: 652.5, dy: -55, flip: 1, s: 1.04, cy: 438 }, { brow: 'cry', oy: 4 })] },
+  teary: { label: 'Teary', dur: [3500, 5000], frames: [
+    pose(700, { eL: E('teary', { dx: 30, dy: 51 }), eR: E('teary', { dx: -29, dy: 51 }) }, { t: 'pout' }, { brow: 'worry' }),                   // Rosto-06
+    pose(350, { eL: E('teary', { dx: 30, dy: 51, tear: 5, ts: 1.15 }), eR: E('teary', { dx: -29, dy: 51, tear: 5, ts: 1.15 }) }, { t: 'pout', dx: -3 }, { brow: 'worry' }),
+    pose(350, { eL: E('teary', { dx: 30, dy: 51, tear: 11, ts: 1.3 }), eR: E('teary', { dx: -29, dy: 51, tear: 11, ts: 1.3 }) }, { t: 'pout', dx: 3 }, { brow: 'worry' })] },
+  readcry: { label: 'Reading (sad part)', dur: [4000, 5000], loop: 1, frames: [          // the book stays up; BMO's eyes fill with tears and it sobs a little
+    pose(700, { eL: E('teary', { dx: 30, dy: 51 }), eR: E('teary', { dx: -29, dy: 51 }) }, { t: 'pout' }, { brow: 'worry', book: 1 }),
+    pose(320, { eL: E('teary', { dx: 30, dy: 51, tear: 5, ts: 1.15 }), eR: E('teary', { dx: -29, dy: 51, tear: 5, ts: 1.15 }) }, { t: 'pout', dx: -3 }, { brow: 'worry', book: 1, bookDy: 5, oy: 3 }),
+    pose(320, { eL: E('teary', { dx: 30, dy: 51, tear: 11, ts: 1.3 }), eR: E('teary', { dx: -29, dy: 51, tear: 11, ts: 1.3 }) }, { t: 'pout', dx: 3 }, { brow: 'worry', book: 1 })] },
+  pleased: { label: 'Pleased', dur: [4000, 6500], blink: true, frames: [
+    pose(1500, both('dot'), { t: 'cat' }),                                                   // Rosto-05
+    pose(260, both('dot'), { t: 'cat', s: 1.06, cy: 472 }, { oy: -6 })] },
+  joy: { label: 'Talking', dur: [2600, 4200], sets: TALK, frames: TALK[0] },                // chatting away: the mouth opens and closes, the eyes are picked at random
+  read: { label: 'Reading', dur: [30000, 45000], blink: true, loop: 1, frames: [             // a book slides up and stays for at least 30 seconds. The eyes follow the lines, a page turns, and BMO blinks now and then
+    pose(500, LOOK(-16), SMILE, { book: 1 }),
+    pose(1500, LOOK(16), SMILE, { book: 1, bookDy: 4, oy: 2, tw: 1400 }),                    // reading along a line (tw = how long this move takes, in ms)
+    pose(360, LOOK(-16), SMILE, { book: 1, bookDy: 4, oy: 2 }),                              // back to the start of the next line
+    pose(1500, LOOK(16), SMILE, { book: 1, tw: 1400 }),
+    pose(360, LOOK(-16), SMILE, { book: 1 }),
+    pose(1400, LOOK(16), SMILE, { book: 1, bookDy: 5, oy: 2, tw: 1300 }),
+    pose(1100, LOOK(0, 6), SMILE, { book: 1, bookDy: -3, oy: -2, turn: 1, tw: 1000 }),       // turns the page ("turn", not "flip": flip would mirror the whole face)
+    pose(420, LOOK(-16), SMILE, { book: 1 })] },
+  // the faces below are reactions only: they never appear at random
+  ko: { label: 'Knocked out', dur: [5000, 8000], frames: [   // only when a printer has a problem
+    pose(600, both('x', 37.5, { dy: -11 }), { t: 'bar' }),                                   // Rosto-25
+    pose(300, both('x', 37.5, { dy: -11 }), { t: 'bar' }, { rot: 0.035 }),
+    pose(300, both('x', 37.5, { dy: -11 }), { t: 'bar' }, { rot: -0.035 })] },
+  talk: { label: 'Talk', dur: [1200, 1600], sets: TALK, frames: TALK[0] },                  // BMO is saying something out loud
+  headno: { label: 'Shake head', dur: [1600, 1600], frames: [                                // "no printer": BMO shakes its head left and right
+    pose(160, both('dot'), { t: 'hmph' }, { ox: -14, rot: -0.03 }), pose(160, both('dot'), { t: 'hmph' }, { ox: 14, rot: 0.03 })] },
+  queasy: { label: 'Queasy', dur: [3000, 3000], frames: [                                 // the label printer is warming up: BMO feels sick (cheeks puffed, wobbling)
+    pose(420, both('chev', -3), { t: 'bean', s: 0.7 }, { ox: -5, rot: -0.02 }),
+    pose(300, both('chev', -3), { t: 'bean', s: 0.85 }, { oy: 6 }),
+    pose(420, both('chev', -3), { t: 'bean', s: 0.7 }, { ox: 5, rot: 0.02 }),
+    pose(260, both('chev', -3), { t: 'bean', s: 1 }, { oy: -6 })] },
+  spit: { label: 'Spit', dur: [9600, 9600], frames: [                                       // the label printer: BMO throws up a rainbow (wide curved mouth, like a cloud cartoon)
+    pose(400, both('dot'), { t: 'smile', w: 175, y: 488, sag: -34 }),
+    pose(400, both('dot'), { t: 'smile', w: 175, y: 488, sag: -34 })] },
+  ouch: { label: 'Ouch', dur: [1200, 1400], frames: [
+    pose(90, both('chev', -3), { t: 'bean' }, { ox: -6 }),                                   // eyes from Rosto-19
+    pose(90, both('chev', -3), { t: 'bean' }, { ox: 6 })] },
+  dizzy: { label: 'Dizzy', dur: [2600, 3200], frames: [
+    pose(110, { eL: E('spiral', { dx: -50, dy: 11 }), eR: E('spiral', { dx: 24, dy: 11 }) }, { t: 'bean' }, { ox: -5 }),   // Rosto-24
+    pose(110, { eL: E('spiral', { dx: -50, dy: 11, rot: 1.571 }), eR: E('spiral', { dx: 24, dy: 11, rot: 1.571 }) }, { t: 'bean' }),
+    pose(110, { eL: E('spiral', { dx: -50, dy: 11, rot: 3.142 }), eR: E('spiral', { dx: 24, dy: 11, rot: 3.142 }) }, { t: 'bean' }, { ox: 5 }),
+    pose(110, { eL: E('spiral', { dx: -50, dy: 11, rot: 4.712 }), eR: E('spiral', { dx: 24, dy: 11, rot: 4.712 }) }, { t: 'bean' })] },
+  sad: { label: 'Sad', dur: [5000, 6000], loop: 1, frames: [
+    pose(900, both('dot'), { t: 'smile', y: 484, sag: -44 }),                                // Rosto-03
+    pose(330, both('sad', 20), { t: 'cry' }, { brow: 'sad', tears: 0 }),                     // Rosto-11
+    pose(330, both('sad', 20), { t: 'cry' }, { brow: 'sad', tears: 38, cut: 1 })] },   // cut = jump to this pose, no glide (the tears "fall" by jumping)
+  annoyed: { label: 'Annoyed', dur: [2200, 2800], frames: [
+    pose(60000, { eL: E('lid'), eR: E('lid', { dx: -4 }) }, { t: 'hmph' })] },               // Rosto-16
+  photo: { label: 'Photo', dur: [3000, 3000], loop: 2, blink: true, frames: [               // blink = BMO blinks and glances about while holding the camera
+    pose(900, both('dot'), { t: 'cat' }, { cam: 1, camDy: 34 }),                             // lifts the camera
+    pose(420, both('dot'), { t: 'cat' }, { cam: 2 }),                                        // click! the flash goes off
+    pose(1500, both('dot'), { t: 'cat' }, { cam: 1 }),                                       // then holds it, never quite still:
+    pose(1600, both('dot', 0, { dy: 10 }), { t: 'cat', s: 1.05, cy: 472 }, { cam: 1, camDy: 7, oy: 3, tw: 700 }),    // peeks down at the pictures
+    pose(1300, both('dot'), { t: 'cat' }, { cam: 1, camDy: -4, oy: -3, tw: 800 }),
+    pose(1500, both('dot', 0, { dy: 6 }), { t: 'cat', s: 1.03, cy: 472 }, { cam: 1, camDy: 4, oy: 1, rot: 0.012, tw: 800 })] }
+};
+const ORDER = ['idle', 'happy', 'joy', 'pleased', 'excited', 'sleep', 'scared', 'angry', 'bored', 'grumpy', 'cry', 'teary', 'read'];
+const REACTIONS = ['talk', 'readcry', 'ouch', 'dizzy', 'sad', 'annoyed', 'photo', 'ko'];
+
+/* --- face engine: one timer decides WHEN a pose changes. The screen is redrawn only while something is moving (a glide, a blink, the eyes following a finger),
+   and then it stands still again, which keeps the Switch cool. --- */
+const F = { cur: 'idle', i: 0, frameUntil: 0, end: 0, transUntil: 0, pending: null, micro: null, microAt: 0, wakeUntil: 0, timer: 0,
+  next: null, touch: null, touchDown: false, touchHold: 0, pokes: [], tw: null, fast: false, raf: 0, busy: false, lkT: 0 };
+
+function isNight() {
+  if (!S.nightSleep) return false;
+  const h = new Date().getHours(), a = S.nightFrom, b = S.nightTo;
+  return a === b ? false : (a < b ? (h >= a && h < b) : (h >= a || h < b));
+}
+function pickExpr() {
+  if (isNight() && Date.now() > F.wakeUntil) return 'sleep';
+  const w = Object.assign({}, S.weights);
+  if (anyBusy()) w.sleep = 0;                         // stay awake while printing
+  if (printers().some(showErr) && F.cur !== 'ko' && Math.random() < 0.3) return 'ko';   // Knocked out is ONLY for a printer problem: it comes back now and then while the problem is showing
+  if (F.cur !== 'idle') w[F.cur] = 0;                 // never the same special face twice in a row
+  let tot = 0; for (const k of ORDER) tot += Math.max(0, w[k] || 0);
+  if (tot <= 0) return 'idle';
+  let r = Math.random() * tot;
+  for (const k of ORDER) { r -= Math.max(0, w[k] || 0); if (r <= 0) return k; }
+  return 'idle';
+}
+// Every animated face plays its whole movement at least 2-3 times, and stops at the end of a round (never in the middle of a movement).
+function fullRounds(name, ms, min) {
+  const ex = EXPR[name], lp = ex.loop || 0; let intro = 0, round = 0;
+  ex.frames.forEach((p, i) => { if (i < lp) intro += p.hold; else round += p.hold; });
+  if (ex.frames.length < 2 || !round || round > 30000) return ms;   // (a face that does not move, like Idle, just stays its time)
+  return intro + Math.max(min, Math.ceil((ms - intro) / round)) * round + 120;
+}
+function exprDuration(name) {
+  const d = EXPR[name].dur; let ms = rand(d[0], d[1]);
+  if (name === 'idle') ms *= Math.pow(2, (50 - S.energy) / 25);
+  if (name === 'sleep' && isNight()) return 60000;
+  return fullRounds(name, ms, Math.random() < 0.5 ? 2 : 3);
+}
+function react(name, ms, opt) {                       // force a face right now. opt.instant = change quickly (a poke), opt.then = face to show after
+  if (!EXPR[name]) return;
+  opt = opt || {};
+  F.pending = { name, ms: ms || exprDuration(name) }; F.next = opt.then || null;
+  F.pending.eyes = opt.eyes || ''; if (F.next && opt.thenEyes) F.next.eyes = opt.thenEyes;
+  F.transUntil = performance.now(); F.fast = !!opt.instant; F.micro = null; step();
+}
+const SNAP = { busy: false, show: false, next: 0, timer: 0 };   // the camera-snapshot show (see further down)
+let FROZEN = false;                                   // true while a test is showing one fixed pose
+let FSC = 1, FY = 1, FYC = 1;                         // the face size as drawn right now (it glides toward FS); FY = 1: room is made at the TOP (progress bars), 0: at the bottom (camera snapshots)
+const faceVisible = () => screenIdx === 0 && !document.hidden && !$('#settings').classList.contains('on');
+function faceNow() {                                  // the face exactly as it looks at this moment, written as a pose. A new movement starts from here, so nothing jumps
+  const ex = EXPR[F.cur], p = ex.frames[F.i % ex.frames.length], tw = F.tw;
+  if (!tw) return p;
+  const u = clamp((performance.now() - tw.t0) / tw.dur, 0, 1); if (u >= 1) return tw.b;
+  const e = tw.lin ? u : easeIO(u), a = tw.a, b = tw.b, old = u < SWAP, part = k => a[k].t === b[k].t ? mixEye(a[k], b[k], e) : (old ? a[k] : b[k]);
+  const mp = mouthPair(a.m, b.m);
+  return Object.assign({}, old ? a : b, { eL: part('eL'), eR: part('eR'), m: mp[0].t === mp[1].t ? mixMouth(mp[0], mp[1], e) : (old ? a.m : b.m),
+    ox: lerp(a.ox || 0, b.ox || 0, e), oy: lerp(a.oy || 0, b.oy || 0, e), rot: lerp(a.rot || 0, b.rot || 0, e), camDy: lerp(a.camDy || 0, b.camDy || 0, e),
+    book: a.book || b.book, bookDy: lerp(a.book ? (a.bookDy || 0) : BOOK_DOWN, b.book ? (b.bookDy || 0) : BOOK_DOWN, e), turn: b.turn || 0 });
+}
+function paint() {
+  if (FROZEN) return;
+  const now = performance.now(), ex = EXPR[F.cur], p = ex.frames[F.i % ex.frames.length];
+  let busy = false;
+  // where BMO looks: the eyes glide there instead of jumping
+  const touching = F.touch && (F.touchDown || now < F.touchHold);
+  const tx = touching ? F.touch.x : (F.micro && F.micro.t === 'look' ? F.micro.dx : 0), ty = touching ? F.touch.y : 0;
+  const k = 1 - Math.exp(-Math.min(34, now - F.lkT) / (touching ? 45 : 90)); F.lkT = now;
+  LKX += (tx - LKX) * k; LKY += (ty - LKY) * k; FSC += (FS - FSC) * k; FYC += (FY - FYC) * k;
+  if (Math.abs(tx - LKX) < 0.3 && Math.abs(ty - LKY) < 0.3) { LKX = tx; LKY = ty; } else busy = true;
+  if (Math.abs(FS - FSC) < 0.002 && Math.abs(FY - FYC) < 0.01) { FSC = FS; FYC = FY; } else busy = true;
+  // a blink: the eyes squash shut and open again
+  let sq = 1;
+  if (F.micro && F.micro.t === 'blink') { const v = clamp((now - F.micro.t0) / (F.micro.until - F.micro.t0), 0, 1); sq = v < 0.4 ? 1 - 0.94 * (v / 0.4) : 0.06 + 0.94 * easeIO((v - 0.4) / 0.6); busy = true; }
+  const tw = F.tw;
+  if (tw) { const u = clamp((now - tw.t0) / tw.dur, 0, 1); drawBlend(tw.a, tw.b, u, tw.lin, sq); if (u >= 1) F.tw = null; else busy = true; }
+  else drawBlend(p, p, 1, true, sq);
+  F.busy = busy;
+}
+function kick() {                                     // keep redrawing, frame after frame, for as long as something is moving
+  if (F.raf) return;
+  F.raf = requestAnimationFrame(() => { F.raf = 0; if (!faceVisible()) return; paint(); if (F.busy) kick(); });
+}
+function step() {
+  clearTimeout(F.timer);
+  const now = performance.now();
+  if (F.transUntil) {
+    if (now >= F.transUntil) {                        // a new expression: glide (or pop) from the face as it is now to the first pose of the new one
+      const nx = EXPR[F.pending.name], from = faceNow(), dur = nx.frames[0].book || from.book ? 620 : (F.fast ? 200 : 340);   // (a book takes a little longer to slide in or out)
+      if (F.pending.name === 'read' && !from.book) {  // BMO picks up a book: a different one each time, and sometimes it will be a sad one
+        newBook(); F.readCryAt = Math.random() < READ_CRY_CHANCE ? now + rand(8000, 20000) : 0;
+      }
+      if (nx.sets) { const k = F.pending.eyes === 'u' ? 0 : F.pending.eyes === 'dot' ? 1 : (Math.random() < 0.5 ? 0 : 1); nx.frames = nx.sets[k]; nx.blink = k === 1; }   // which eyes this time
+      F.cur = F.pending.name; F.i = 0; F.end = now + F.pending.ms; F.pending = null; F.transUntil = 0; F.micro = null;
+      const to = EXPR[F.cur].frames[0];
+      F.tw = { a: from, b: to, t0: now, dur, lin: false };
+      F.frameUntil = now + Math.max(to.hold, dur); F.microAt = now + rand(1500, 4000);
+      $('#night').classList.toggle('on', F.cur === 'sleep' && isNight());
+    }
+  } else if (F.cur === 'read' && F.readCryAt && now >= F.readCryAt) {   // the sad part of the book: BMO cries for a moment, then goes on reading
+    F.readCryAt = 0; const left = F.end - now;        // (silent: BMO only makes sounds when someone pokes it, or for a printer)
+    F.pending = { name: 'readcry', ms: 4200, eyes: '' }; F.next = { name: 'read', ms: Math.max(6000, left - 4000) }; F.transUntil = now; F.fast = false;
+  } else if (now >= F.end) {
+    const nx = F.next; F.next = null;
+    const name = nx ? nx.name : pickExpr(); F.pending = { name, ms: nx ? nx.ms : exprDuration(name), eyes: nx ? nx.eyes : '' }; F.transUntil = now; F.fast = false;
+  } else {
+    const ex = EXPR[F.cur];
+    if (F.micro && now >= F.micro.until) F.micro = null;
+    if (!F.micro && ex.blink && now >= F.microAt) {
+      F.micro = Math.random() < 0.72 ? { t: 'blink', t0: now, until: now + 190 } : { t: 'look', dx: Math.random() < 0.5 ? -28 : 28, until: now + rand(900, 1700) };
+      F.microAt = F.micro.until + rand(2200, 6000);
+    }
+    if (ex.frames.length > 1 && now >= F.frameUntil) {  // the next pose of this expression
+      const from = faceNow();
+      F.i = F.i + 1 < ex.frames.length ? F.i + 1 : (ex.loop || 0);
+      const to = ex.frames[F.i], quick = to.hold <= 200;                    // quick poses (shaking, spinning) move at a steady speed the whole time; slow ones glide and then rest
+      F.frameUntil = now + to.hold;
+      F.tw = to.cut ? null : { a: from, b: to, t0: now, dur: to.tw || (quick ? to.hold : Math.min(to.hold * 0.6, 300)), lin: quick && !to.tw };
+    }
+  }
+  const visible = faceVisible();
+  if (visible) { paint(); if (F.busy) kick(); }
+  if (F.touch && !F.touchDown && now >= F.touchHold) F.touch = null;       // stop looking at the touched spot
+  let next = F.transUntil || F.end;
+  if (F.touch && !F.touchDown) next = Math.min(next, F.touchHold);
+  if (!F.transUntil) {
+    const ex = EXPR[F.cur];
+    if (ex.frames.length > 1) next = Math.min(next, F.frameUntil);
+    if (F.micro) next = Math.min(next, F.micro.until); else if (ex.blink) next = Math.min(next, F.microAt);
+  }
+  F.timer = setTimeout(step, visible ? clamp(next - now, 16, 1000) : 700);
+}
+/* --- touch: BMO looks at your finger, then reacts when you let go --- */
+function lookVec(cx, cy) {                            // how far to look, from the screen centre toward the finger
+  return { x: clamp((cx / innerWidth - 0.5) * 2, -1, 1) * 46, y: clamp((cy / innerHeight - 0.5) * 2, -1, 1) * 30 };
+}
+function eyeHit(cx, cy) {                             // did the finger land on an eye?
+  const r = cv.getBoundingClientRect(), dpr = cv.width / (r.width || 1);
+  const bx = ((cx - r.left) * dpr - OX - 640 * K * (1 - FSC)) / (K * FSC), by = ((cy - r.top) * dpr - OY - 720 * K * (1 - FSC) * FYC) / (K * FSC);
+  return Math.hypot(bx - LX, by - EY) < 60 || Math.hypot(bx - RX, by - EY) < 60;
+}
+function touchStart(cx, cy) { F.touchDown = true; F.touch = lookVec(cx, cy); F.wakeUntil = Date.now() + 30000; step(); }
+function touchMove(cx, cy) { if (F.touchDown) { F.touch = lookVec(cx, cy); if (screenIdx === 0) kick(); } }
+function touchCancel() { F.touchDown = false; F.touch = null; step(); }
+function touchFace() {                                // a random face: not the one showing now, not Idle, not Sleep, not one set to 0%
+  const now = [F.cur, F.pending && F.pending.name], ok = k => k !== 'idle' && k !== 'sleep' && k !== 'read' && !now.includes(k);   // (a poke never starts a book: reading is a long, calm face)
+  let pool = ORDER.filter(k => ok(k) && S.weights[k] > 0);
+  if (!pool.length) pool = ORDER.filter(ok);
+  return pool[Math.floor(Math.random() * pool.length)];
+}
+function touchReact(cx, cy) {
+  F.touchDown = false; F.wakeUntil = Date.now() + 30000;
+  if (SNAP.show) { F.touch = null; hideSnaps(); return; }
+  const now = performance.now();
+  F.pokes = F.pokes.filter(t => now - t < 2500); F.pokes.push(now);
+  if (F.pokes.length >= 5) { F.pokes = []; F.touch = null; react('dizzy', 3000, { instant: true, then: { name: 'idle', ms: 3000 } }); return; }   // poked too much
+  if (eyeHit(cx, cy)) { F.touch = null; react('ouch', 1300, { instant: true, then: { name: 'idle', ms: 3000 } }); return; }
+  F.touch = lookVec(cx, cy); F.touchHold = now + 900;                      // keep looking at the spot for a moment
+  if (F.cur === 'sleep') { react('annoyed', 2600, { instant: true }); return; }   // woken up
+  if (now < voiceUntil) return;                          // BMO is still talking: keep the face that goes with the words
+  const v = pokeVoice();
+  if (!v) { const f = touchFace(); react(f, fullRounds(f, 3400, 2), { instant: true }); return; }   // a silent poke: any face, played at least twice through
+  const len = soundLen(v.k);
+  voiceUntil = now + len; sound(v.k);
+  if (v.face === 'talk') react('talk', len, { instant: true, eyes: v.eyes, then: { name: v.then || (v.eyes === 'u' ? 'happy' : 'idle'), ms: 2400 } });   // the mouth moves for as long as the voice lasts
+  else react(v.face, Math.max(2600, len + 600), { instant: true });
+}
+function poke() { touchReact(innerWidth * rand(0.25, 0.75), innerHeight * rand(0.55, 0.8)); }   // for the keyboard and Joy-Cons
+
+/* ------------------------------------------------------------------ printers
+   BMO keeps one small record per printer:
+   { prefix, name, d: { state, progress, remaining, layer, total, nozzle, bed, job, error, warn } } */
+const STATE_LABEL = { printing: 'Printing', preparing: 'Preparing', paused: 'Paused', finished: 'Finished', failed: 'Problem', idle: 'Idle', offline: 'Offline' };
+const fmtLeft = m => m == null || isNaN(m) ? '--' : (m < 1 ? '<1 min' : (m >= 60 ? Math.floor(m / 60) + 'h ' + String(Math.round(m % 60)).padStart(2, '0') + 'm' : Math.round(m) + ' min'));
+const fmtClock = d => String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
+const BUSY = ['printing', 'paused', 'preparing'];
+const blank = () => ({ state: 'offline', progress: 0, remaining: null, layer: null, total: null, nozzle: null, bed: null, job: '', error: '', warn: '' });
+const DEMO = { prefix: 'demo', name: 'Demo printer', d: blank(), x: {}, seen: false };
+const HA = { ok: false, err: '', printers: [], tiles: [], mem: null };
+const printers = () => isDemo() ? [DEMO] : HA.printers;
+const busyList = () => printers().filter(p => BUSY.includes(p.d.state));
+const anyBusy = () => busyList().length > 0;
+const showErr = p => !!p.d.error && p.ack !== p.d.error && Date.now() - (p.errAt || 0) < 3600000;   // an error stays on screen for an hour, or until you tap it
+
+/* --- sounds --- */
+const SND = { start: 'Sound/Bmo/Start.MP3', done: 'Sound/Bmo/ปริ้นเสร็จแล้ว.mp3', magic: 'Sound/magic03.MP3' }, AUD = {};
+// Light sounds. The names are the file names in the Sound folder, without ".MP3". Capital and small letters must match the file exactly.
+const LIGHT_TAP = ['light03', 'light06', 'light07', 'light08', 'light10', 'light11', 'light13', 'light14'];   // one light or plug tapped on or off
+const LIGHT_ALL = ['light-long01', 'light-long02', 'Light-long03'];                                            // the longer, more epic ones: All on / All off, on both light pages
+LIGHT_TAP.concat(LIGHT_ALL).forEach(n => { SND[n] = 'Sound/' + n + '.MP3'; });
+// BMO's voices when you poke the face. ONE LINE PER SOUND FILE in Sound/Bmo: [file name exactly, face, eyes, face after]
+//   face: 'talk' = the talking mouth (eyes 'u' = happy and shut, 'dot' = open), or any face name: angry, cry, excited, scared, grumpy, pleased ...
+//   face after (only for 'talk'): if left out, Happy after 'u' eyes and Idle after 'dot' eyes. Faces other than 'talk' last as long as the sound, plus a little.
+const VOICE_LIST = [
+  // @VOICES-START
+  // Put your own voice clips in Sound/Bmo and add one line for each, for example:
+  // ['hello.mp3', 'talk', 'u'],
+  // ['grr.mp3', 'angry'],
+  // @VOICES-END
+];
+const VOICES = VOICE_LIST.map(([file, face, eyes, then], i) => { SND['v' + i] = 'Sound/Bmo/' + file; return { k: 'v' + i, file, face, eyes, then }; });
+const voiceKey = file => (VOICES.find(v => v.file === file) || {}).k;   // the sound key of a voice file, e.g. for the crying while reading
+const READ_CRY_CHANCE = 0.3;                          // how often a book has a sad part that makes BMO cry (0.3 = about 1 book in 3)
+const VOICE_CHANCE = 0.5;                             // how often a poke makes BMO talk: 0.5 = about every second poke
+const sndUrl = k => encodeURI(SND[k]);                // (file names may have spaces or Thai letters)
+const audio = k => AUD[k] || (AUD[k] = new Audio(sndUrl(k)));
+// Sounds are downloaded and unpacked once, when the page opens. Then a sound can start at once and in full, with nothing cut off at the beginning.
+const BUF = {}; let actx = null, warmOsc = null, warmTimer = 0, warmSince = 0;
+try { const AC = window.AudioContext || window.webkitAudioContext; if (AC) actx = new AC(); } catch (e) { actx = null; }
+function loadSounds() {
+  if (!actx || location.protocol === 'file:') return;   // (a page opened straight from a folder may not download files, so it plays sounds the plain way)
+  Object.keys(SND).forEach(k => {
+    if (BUF[k]) return;
+    fetch(sndUrl(k)).then(r => { if (!r.ok) throw new Error('missing'); return r.arrayBuffer(); })
+      .then(ab => new Promise((ok, no) => actx.decodeAudioData(ab, ok, no))).then(buf => { BUF[k] = buf; }).catch(() => {});
+  });
+}
+loadSounds();
+// A speaker that has been silent "falls asleep", and then the first part of the next sound is lost while it wakes up.
+// warm() keeps it awake with a hum that is far too low and quiet to hear. ms = how long to stay awake (0 = until told otherwise).
+function warm(ms) {
+  if (!actx || actx.state !== 'running') return;
+  if (!warmOsc) {
+    try { const o = actx.createOscillator(), g = actx.createGain(); o.frequency.value = 30; g.gain.value = 0.0012; o.connect(g); g.connect(actx.destination); o.start(); warmOsc = o; warmSince = performance.now(); } catch (e) { return; }
+  }
+  clearTimeout(warmTimer); warmTimer = 0;
+  if (ms) warmTimer = setTimeout(() => { try { warmOsc.stop(); } catch (e) {} warmOsc = null; warmTimer = 0; }, ms);
+}
+const isWarm = () => !!warmOsc && performance.now() - warmSince > 350;
+function oldSound(k) { try { const a = audio(k); a._unlocking = false; a.muted = false; a.currentTime = 0; const p = a.play(); if (p && p.catch) p.catch(() => {}); } catch (e) {} }
+function sound(k, force) {
+  if ((!S.sound && !force) || !SND[k]) return;
+  if (!actx || !BUF[k]) { oldSound(k); return; }      // (the sound is not unpacked yet, or this browser is too old: play it the plain way)
+  const asked = performance.now();
+  const play = () => {
+    if (performance.now() - asked > 1500) return;      // too late now, a stale sound would only confuse
+    try {
+      const lead = isWarm() ? 0 : 0.28, keep = !!warmOsc && !warmTimer;   // a sleeping speaker gets a quarter of a second to wake up before the sound starts
+      warm(keep ? 0 : (lead + BUF[k].duration) * 1000 + 6000);
+      const src = actx.createBufferSource(); src.buffer = BUF[k]; src.connect(actx.destination); src.start(actx.currentTime + lead);
+    } catch (e) { oldSound(k); }
+  };
+  if (actx.state === 'running') play(); else actx.resume().then(play).catch(() => oldSound(k));
+}
+// Android: after another app (e.g. YouTube) used the speaker, the Kiosk's sound engine can say "running" but stay silent.
+// Only a new engine fixes it, so one is made on the first tap after coming back to BMO (or with Settings → Fix sound).
+function newAudio() {
+  try { if (actx) actx.close(); } catch (e) {}
+  warmOsc = null; clearTimeout(warmTimer); warmTimer = 0;   // (the sounds already unpacked work with the new engine too)
+  try { const AC = window.AudioContext || window.webkitAudioContext; actx = AC ? new AC() : null; if (actx) actx.resume().catch(() => {}); } catch (e) { actx = null; }
+  loadSounds();
+}
+let audioAway = false;
+document.addEventListener('visibilitychange', () => { if (document.hidden) audioAway = true; });   // BMO went to the background (another app was opened)
+addEventListener('pointerdown', () => { if (audioAway) { audioAway = false; newAudio(); } }, true);   // first tap after coming back: fresh sound engine
+// Random, but smooth: every sound in a group is played once, in a mixed order, before any of them comes back, and the same one never plays twice in a row.
+const BAGS = {};
+function pickFresh(group, list) {
+  let b = BAGS[group];
+  if (!b || !b.left.length) {
+    const left = list.slice(); for (let i = left.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)), t = left[i]; left[i] = left[j]; left[j] = t; }   // mix the order
+    if (b && left.length > 1 && left[0] === b.last) left.push(left.shift());   // the new round must not start with the sound that just played
+    b = BAGS[group] = { left, last: b ? b.last : '' };
+  }
+  b.last = b.left.shift(); return b.last;
+}
+function lightSound(all) { sound(all ? pickFresh('all', LIGHT_ALL) : pickFresh('tap', LIGHT_TAP)); }   // all = true: one of the long ones
+const soundLen = k => Math.max(500, BUF[k] ? BUF[k].duration * 1000 : 1500);   // how long a sound lasts, in ms
+function say(k, then, ms) {                           // BMO says something out loud: the mouth talks while the voice plays, then the face "then" follows
+  if (!S.sound) { react(then, ms); return; }
+  const len = soundLen(k); voiceUntil = performance.now() + len; sound(k); react('talk', len, { instant: true, eyes: 'dot', then: { name: then, ms } });
+}
+function finishSound(force) { const k = Math.random() < 0.5 ? 'done' : 'magic'; sound(k, force); return k; }   // print finished: BMO says it, or the magic chime, picked at random
+let voiceUntil = 0;
+function pokeVoice() {                                // returns the voice to play for this poke, or null for a silent poke
+  if (!S.sound || Math.random() >= VOICE_CHANCE) return null;
+  const k = pickFresh('voice', VOICES.map(v => v.k)); return VOICES.find(v => v.k === k);
+}
+// A browser only lets a page make sound after the screen has been touched once. The first touch "unlocks" every sound.
+function unlockSound() {
+  ['pointerup', 'touchend', 'click', 'keydown'].forEach(ev => removeEventListener(ev, unlockSound, true));
+  if (actx) { try { actx.resume().then(() => { if (screenIdx >= 2) warm(0); }).catch(() => {}); } catch (e) {} loadSounds(); }
+  for (const k in SND) {
+    if (actx && BUF[k]) continue;
+    try {
+      const a = audio(k); a._unlocking = true; a.muted = true; const p = a.play();
+      const done = () => { if (a._unlocking) { a._unlocking = false; a.pause(); a.currentTime = 0; a.muted = false; } };   // (skipped if that sound has really started meanwhile)
+      if (p && p.then) p.then(done).catch(() => { if (a._unlocking) { a._unlocking = false; a.muted = false; } }); else done();
+    } catch (e) {}
+  }
+}
+['pointerup', 'touchend', 'click', 'keydown'].forEach(ev => addEventListener(ev, unlockSound, true));
+
+/* --- something happened on a printer: BMO reacts --- */
+function printerEvent(pr, prev, hadErr) {
+  const s = pr.d.state, who = printers().length > 1 ? pr.name + ': ' : '', quiet = fallback;   // no sounds for the pretend printer that fills in when Home Assistant is missing
+  if (pr.d.error && !hadErr) { pr.errAt = Date.now(); pr.ack = ''; toast(who + pr.d.error, 9000); react('ko', 10000); return; }
+  if (s === prev) return;
+  if (s === 'finished') { toast(who + 'Print finished!'); if (quiet || !S.sound) react('excited', 6000); else if (Math.random() < 0.5) say('done', 'excited', 5000); else { react('excited', 6000); sound('magic'); } }
+  else if ((s === 'printing' || s === 'preparing') && !BUSY.includes(prev)) { toast(who + 'Print started'); if (quiet) react('excited', 5000); else say('start', 'excited', 4200); }
+}
+
+/* --- drawing the printer information --- */
+function keyed(box, items, make, fill) {              // keep one element per item, so nothing flickers when the numbers change
+  const have = new Map(Array.from(box.children).map(el => [el.dataset.key, el]));
+  items.forEach((it, i) => {
+    let el = have.get(it.key); if (!el) { el = make(it); el.dataset.key = it.key; } have.delete(it.key);
+    if (box.children[i] !== el) box.insertBefore(el, box.children[i] || null);
+    fill(el, it);
+  });
+  have.forEach(el => el.remove());
+}
+const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+
+let FS = 1;                                           // how much the face shrinks to make room for the bars under it
+function render() {
+  const L = printers(), busy = S.printView === 'bar' ? busyList() : [], errs = L.filter(showErr);
+  // page 1: a red line for each problem, then a bar for each printer that is printing (Ready / Done / Off printers are not shown here)
+  const rest = [];
+  const timeLeft = p => p.d.remaining != null ? p.d.remaining : 1e9;   // nearly done = least time left = on top
+  const rows = errs.map(p => ({ key: 'e:' + p.prefix, p, err: true })).concat(busy.filter(p => !showErr(p)).sort((a, b) => timeLeft(a) - timeLeft(b)).concat(rest).map(p => ({ key: 'b:' + p.prefix, p }))).slice(0, 6);
+  $('#facebars').classList.toggle('many', rows.length > 4);   // 5–6 lines: a bit smaller so the face still fits
+  keyed($('#facebars'), rows, it => {
+    if (it.err) { const el = mk('div', 'fb err'); el.append(mk('span')); return el; }
+    const el = mk('div', 'fb'), bar = mk('div', 'bar'); bar.append(mk('i')); el.append(mk('span', 'nm'), mk('span', 'pv'), bar, mk('span', 'lf')); return el;
+  }, (el, it) => {
+    const d = it.p.d;
+    if (it.err) { el.firstChild.textContent = '! ' + (L.length > 1 ? it.p.name + ': ' : '') + d.error + '  (tap to hide)'; return; }
+    const idle = !BUSY.includes(d.state);              // not printing: empty bar and a word instead of the time
+    el.classList.toggle('idle', idle); el.classList.toggle('solo', L.length < 2);
+    if (idle) { el.children[0].textContent = it.p.name; el.children[1].textContent = ''; el.children[2].firstChild.style.width = '0%';
+      el.children[3].textContent = d.state === 'offline' ? 'Off' : d.state === 'finished' ? 'Done' : 'Ready'; return; }
+    const pct = clamp(Math.round(d.progress || 0), 0, 100);
+    el.classList.toggle('solo', L.length < 2); el.classList.toggle('paused', d.state === 'paused');
+    el.children[0].textContent = it.p.name; el.children[1].textContent = pct + '%'; el.children[2].firstChild.style.width = pct + '%';
+    el.children[3].textContent = d.state === 'paused' ? 'Paused' : fmtLeft(d.remaining);
+  });
+  $('#facebars').classList.toggle('hide', SNAP.show);
+  const fs = SNAP.show ? 0.56 : 1 - 0.06 * Math.min(rows.length, 4), fy = SNAP.show ? 0 : 1;
+  if (fs !== FS || fy !== FY) { FS = fs; FY = fy; if (faceVisible()) kick(); else { FSC = fs; FYC = fy; } }
+  // page 2: one card per printer
+  const byLeft = L.filter(p => BUSY.includes(p.d.state)).sort((a, b) => timeLeft(a) - timeLeft(b)).concat(L.filter(p => !BUSY.includes(p.d.state)));   // printing ones first, nearly done on top
+  const grid = $('#p-grid'), cards = byLeft.slice(0, 6).map(p => ({ key: p.prefix, p }));
+  grid.style.setProperty('--cols', Math.min(Math.max(cards.length, 1), 3)); grid.className = 'n' + Math.min(cards.length, 4);
+  keyed(grid, cards, it => {
+    const el = mk('div', 'pc'), head = mk('div', 'pc-h'), cam = mk('div', 'pc-cam'), bar = mk('div', 'pc-bar'), big = mk('div', 'pc-big');
+    head.append(mk('b', 'pc-n'), mk('span', 'chip')); cam.append(mk('img'), mk('span', 'pc-ph'), mk('span', 'pc-tag')); cam.dataset.cam = it.key;
+    bar.append(mk('i')); big.append(mk('b', 'pc-pct'), mk('span', 'pc-left'));
+    el.append(head, cam, bar, big, mk('div', 'pc-job'), mk('div', 'pc-sub'), mk('div', 'pc-msg')); return el;
+  }, (el, it) => {
+    const p = it.p, d = p.d, on = BUSY.includes(d.state), pct = clamp(Math.round(d.progress || 0), 0, 100), bad = showErr(p) || d.state === 'failed';
+    el.classList.toggle('bad', bad);
+    el.querySelector('.pc-n').textContent = p.name;
+    const chip = el.querySelector('.chip'); chip.textContent = bad ? 'Problem' : (STATE_LABEL[d.state] || d.state);
+    chip.className = 'chip' + (bad ? ' bad' : d.state === 'finished' ? ' done' : on ? '' : ' off');
+    const cam = el.querySelector('.pc-cam'); cam.classList.toggle('has', !!p.pic);
+    const img = cam.querySelector('img'); if (p.pic && img.dataset.u !== p.pic) { img.src = p.pic; img.dataset.u = p.pic; }
+    cam.querySelector('.pc-ph').textContent = isDemo() ? 'Camera shows here' : (p.x.cam || p.x.cover) ? 'Loading picture…' : 'No camera';
+    cam.querySelector('.pc-tag').textContent = p.picKind === 'cam' ? 'Live' : 'Print preview (no live camera)';
+    el.querySelector('.pc-bar i').style.width = (on || d.state === 'finished' ? pct : 0) + '%';
+    el.querySelector('.pc-pct').textContent = on || d.state === 'finished' ? pct + '%' : '--';
+    el.querySelector('.pc-left').textContent = on ? (d.state === 'paused' ? 'Paused' : fmtLeft(d.remaining) + ' left' + (d.remaining != null ? ' · done ' + fmtClock(new Date(Date.now() + d.remaining * 60000)) : '')) : d.state === 'offline' ? (HA.ok || isDemo() ? 'Printer is off' : 'Not connected') : d.state === 'finished' ? 'Done' : 'Ready';
+    el.querySelector('.pc-job').textContent = d.job || (on ? 'Print job' : 'No print running');
+    el.querySelector('.pc-sub').textContent = (d.layer != null ? 'Layer ' + d.layer + (d.total ? ' / ' + d.total : '') + ' · ' : '') + (d.nozzle != null ? 'Nozzle ' + Math.round(d.nozzle) + '° · Bed ' + (d.bed != null ? Math.round(d.bed) + '°' : '--') : '');
+    el.querySelector('.pc-msg').textContent = d.error ? '! ' + d.error : d.warn ? 'Note: ' + d.warn : '';
+  });
+  $('#p-none').textContent = cards.length ? '' : (HA.ok ? 'No printer found in Home Assistant yet.' : 'Not connected to Home Assistant.');
+  $$('[data-demo]').forEach(b => b.classList.toggle('on', isDemo()));
+  $('#st-status').textContent = S.source === 'demo' ? 'Demo (pretend printer)' : fallback ? 'Demo · Home Assistant not found yet' : HA.ok ? 'Connected' + (HA.printers.length > 1 ? ' · ' + HA.printers.length + ' printers' : HA.printers.length ? ' · printer: ' + HA.printers[0].name : ' · no printer found') : 'Not connected' + (HA.err ? ' · ' + HA.err : '');
+}
+
+/* --- demo printer: one pretend print every 4 minutes --- */
+const demoT0 = Date.now() - 83000;
+function demoTick() {
+  const T = ((Date.now() - demoT0) / 1000) % 240, prev = DEMO.d.state;
+  if (T < 180) { const f = T / 180; DEMO.d = Object.assign(blank(), { state: 'printing', progress: f * 100, remaining: (1 - f) * 95, layer: Math.round(f * 300), total: 300, nozzle: 220 + Math.sin(T) * 0.8, bed: 60, job: 'BMO_case_front.3mf' }); }
+  else if (T < 205) DEMO.d = Object.assign(blank(), { state: 'finished', progress: 100, remaining: 0, layer: 300, total: 300, nozzle: 140, bed: 48, job: 'BMO_case_front.3mf' });
+  else DEMO.d = Object.assign(blank(), { state: 'idle', nozzle: 32, bed: 30 });
+  if (DEMO.seen) printerEvent(DEMO, prev, false);
+  DEMO.seen = true; render();
+}
+
+/* ------------------------------------------------------------------ Home Assistant */
+const haBase = () => (S.haUrl || (location.protocol.startsWith('http') ? location.origin : '')).replace(/\/+$/, '');
+async function haToken() {
+  if (S.haToken) return S.haToken.trim();
+  if (HA.mem && Date.now() < HA.mem.exp - 30000) return HA.mem.tok;
+  let t = null; try { t = JSON.parse(localStorage.getItem('hassTokens') || 'null'); } catch (e) {}
+  if (!t || !t.refresh_token) return null;
+  if (t.access_token && t.expires && Date.now() < t.expires - 30000) return t.access_token;
+  const body = new URLSearchParams({ grant_type: 'refresh_token', refresh_token: t.refresh_token, client_id: t.clientId || (haBase() + '/') });
+  const r = await fetch(haBase() + '/auth/token', { method: 'POST', body });
+  if (!r.ok) return null;
+  const j = await r.json(); HA.mem = { tok: j.access_token, exp: Date.now() + (j.expires_in || 1800) * 1000 };
+  return HA.mem.tok;
+}
+async function haCall(path, opt) {
+  const tok = await haToken(); if (!tok) throw new Error('no login found');
+  const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 12000);
+  try {
+    const r = await fetch(haBase() + path, Object.assign({ signal: ctl.signal }, opt, { headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' } }));
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    return r;
+  } finally { clearTimeout(timer); }
+}
+const haFetch = async (path, opt) => (await haCall(path, opt)).json();
+const SUFFIX = {
+  progress: ['_print_progress'], status: ['_print_status'], remaining: ['_remaining_time'],
+  layer: ['_current_layer'], total: ['_total_layer_count', '_total_layers'],
+  nozzle: ['_nozzle_temperature', '_nozzle_temp'], bed: ['_bed_temperature', '_bed_temp'],
+  job: ['_task_name', '_subtask_name', '_gcode_filename'], name: ['_printer_name']
+};
+const EXTRA = { perr: 'binary_sensor.*_print_error', hms: 'binary_sensor.*_hms_errors', cam: 'camera.*_camera', cover: 'image.*_cover_image' };
+const STATUS_MAP = { running: 'printing', printing: 'printing', pause: 'paused', paused: 'paused', finish: 'finished', finished: 'finished', failed: 'failed',
+  prepare: 'preparing', slicing: 'preparing', init: 'preparing', idle: 'idle', offline: 'offline', unavailable: 'offline', unknown: 'offline' };
+
+function readPrinter(pr, by) {                        // turn Home Assistant's values into simple numbers and words
+  const g = {}; for (const k in pr.ents) g[k] = by.get(pr.ents[k]);
+  const x = {}; for (const k in pr.x) x[k] = by.get(pr.x[k]);
+  const num = e => e && !isNaN(parseFloat(e.state)) ? parseFloat(e.state) : null;
+  const txt = e => e && !/^(unknown|unavailable|)$/.test(e.state) ? e.state : '';
+  const why = e => {                                  // the words Home Assistant gives for a problem
+    const a = (e && e.attributes) || {};
+    for (const k of Object.keys(a)) if (/error|message|desc/i.test(k) && typeof a[k] === 'string' && a[k].trim()) return a[k].trim();
+    return a.code ? 'Error code ' + a.code : '';
+  };
+  let rem = num(g.remaining);
+  if (rem != null && g.remaining.attributes) { const u = g.remaining.attributes.unit_of_measurement; if (u === 'h') rem *= 60; else if (u === 's') rem /= 60; }
+  if (txt(g.name)) pr.name = txt(g.name);
+  let state = g.status ? (STATUS_MAP[String(g.status.state).toLowerCase()] || 'idle') : 'idle';
+  if (state === 'offline' && (num(g.nozzle) != null || num(g.bed) != null || num(g.progress) != null)) {   // some printers (H2C) give no status word: if its other numbers are live, it is on
+    const p = num(g.progress) || 0; state = rem > 0 && p > 0 && p < 100 ? 'printing' : 'idle';
+  }
+  const hms = x.hms && x.hms.state === 'on' ? why(x.hms) : '', perr = x.perr && x.perr.state === 'on';
+  pr.camOk = !!x.cam && !/^(unavailable|unknown)$/.test(x.cam.state);
+  pr.coverStamp = x.cover && !/^(unavailable|unknown)$/.test(x.cover.state) ? x.cover.state : '';
+  return { state, progress: num(g.progress) || 0, remaining: rem, layer: num(g.layer), total: num(g.total), nozzle: num(g.nozzle), bed: num(g.bed), job: txt(g.job),
+    error: perr || state === 'failed' ? (why(x.perr) || hms || 'The print stopped with a problem') : '', warn: hms };
+}
+function applyStates(all) {
+  const by = new Map(all.map(e => [e.entity_id, e]));
+  for (const pr of HA.printers) {
+    const prev = pr.d.state, hadErr = !!pr.d.error, prevD = pr.d; pr.d = readPrinter(pr, by);
+    if (pr.d.state !== 'offline') pr.goodAt = Date.now();                // Home Assistant sometimes loses a printer for a few seconds (it reconnects):
+    else if (prev !== 'offline' && Date.now() - (pr.goodAt || 0) < 90000) pr.d = prevD;   // keep the last real values for up to 90 s before showing "off"
+    if (pr.seen && prev !== 'offline') printerEvent(pr, prev, hadErr);
+    else if (pr.d.error && !pr.errAt) pr.errAt = Date.now();          // a problem that was already there when BMO started: show it, but quietly
+    pr.seen = true;
+  }
+  buildTiles(all, by);
+  render();
+  if (screenIdx >= 2) renderTiles();
+}
+async function haDiscover() {
+  if (!haBase()) { HA.ok = false; HA.err = 'no address'; render(); return; }
+  try {
+    const all = await haFetch('/api/states'), ids = new Set(all.map(e => e.entity_id));
+    HA.ok = true; HA.err = '';
+    const old = new Map(HA.printers.map(p => [p.prefix, p]));
+    HA.printers = all.filter(e => /^sensor\..+_print_progress$/.test(e.entity_id)).map(e => {                 // one entry per printer found
+      const base = e.entity_id.replace(/_print_progress$/, ''), prefix = base.replace(/^sensor\./, '');
+      const pr = old.get(prefix) || { prefix, name: prefix.split('_')[0].toUpperCase(), d: blank(), seen: false };
+      pr.ents = {}; for (const k in SUFFIX) { const f = SUFFIX[k].map(s => base + s).find(id => ids.has(id)); if (f) pr.ents[k] = f; }
+      pr.x = {}; for (const k in EXTRA) { const id = EXTRA[k].replace('*', prefix); if (ids.has(id)) pr.x[k] = id; }
+      return pr;
+    }).sort((a, b) => a.prefix.localeCompare(b.prefix));
+    applyStates(all);                                  // also learns each printer's own name, and finds the lights and plugs
+    renderTiles(); if (screenIdx === 1) loadCams();
+  } catch (e) { HA.ok = false; HA.err = String(e.message || e); HA.printers.forEach(p => { p.d = Object.assign(blank(), { state: 'offline' }); }); }
+  render();
+}
+async function haPoll() {
+  if (!HA.ok) return;
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 25000);   // slow Wi-Fi: give it 25 s, not 12
+  try {
+    const all = await haFetch('/api/states', { signal: ctl.signal }); HA.fails = 0;
+    const n = all.filter(e => /^sensor\..+_print_progress$/.test(e.entity_id)).length;
+    if (n !== HA.printers.length) { haDiscover(); return; }   // a printer appeared or left (e.g. right after Home Assistant restarts): look again
+    applyStates(all);
+  }
+  catch (e) {
+    HA.fails = (HA.fails || 0) + 1; HA.err = String(e.message || e);
+    if (HA.fails < 4) { setTimeout(haPoll, 4000); return; }   // one missed update: keep showing the last data and try again soon
+    HA.ok = false; HA.printers.forEach(p => { p.d = Object.assign(blank(), { state: 'offline' }); }); render();   // still nothing after 4 tries: now show "not connected"
+  } finally { clearTimeout(t); }
+}
+
+/* --- snapshots: every few minutes while printing, BMO lifts a camera, "takes a photo" and shows the live pictures for 10 seconds --- */
+const camList = () => HA.printers.filter(p => BUSY.includes(p.d.state) && p.x.cam && p.camOk).slice(0, 3);   // only printers that are printing AND have a live camera
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function snapshot(manual) {
+  if (SNAP.busy) return;
+  const L = isDemo() || !HA.ok ? [] : camList();
+  if (!L.length) { if (manual) toast('No printer with a camera is printing right now'); return; }
+  SNAP.busy = true;
+  if (screenIdx !== 0) go(0);
+  react('photo', 60000, { instant: true });           // 1. BMO lifts the camera
+  const got = Promise.all(L.map(p => loadCam(p)));    //    ...and the fresh pictures are fetched meanwhile
+  await wait(900);
+  const fl = $('#flash'); fl.classList.remove('go'); void fl.offsetWidth; fl.classList.add('go');     // 2. flash (no sound)
+  await Promise.race([got, wait(4000)]);
+  const pics = L.filter(p => p.pic && p.picKind === 'cam');
+  if (!pics.length) { SNAP.busy = false; F.end = 0; step(); return; }
+  const box = $('#snaps'); box.textContent = ''; box.className = 'on n' + pics.length;               // 3. the pictures appear, the face gets smaller
+  pics.forEach(p => { const f = mk('div', 'snap'), im = mk('img'); im.src = p.pic; f.append(im, mk('b', '', p.name + ' · ' + Math.round(p.d.progress || 0) + '%')); box.append(f); });
+  SNAP.show = true; render();
+  clearTimeout(SNAP.timer); SNAP.timer = setTimeout(hideSnaps, 10000);                                // 4. after 10 seconds everything goes back
+}
+function hideSnaps() {
+  clearTimeout(SNAP.timer); $('#snaps').className = ''; $('#snaps').textContent = '';
+  const was = SNAP.show; SNAP.show = false; SNAP.busy = false; render();
+  if (was && F.cur === 'photo') { F.end = 0; step(); }
+}
+setInterval(() => {                                   // when is the next photo due?
+  if (!S.snapMin || isDemo() || !HA.ok || !camList().length) { SNAP.next = 0; return; }
+  if (!SNAP.next) SNAP.next = Date.now() + 60000;     // the first one comes a minute after a print with a camera is seen
+  if (Date.now() < SNAP.next || SNAP.busy || screenIdx !== 0 || document.hidden || camBig || $('#settings').classList.contains('on') || (F.cur === 'sleep' && isNight())) return;
+  SNAP.next = Date.now() + S.snapMin * 60000; snapshot(false);
+}, 5000);
+
+/* --- cameras: a fresh still picture every few seconds, only while you are looking at page 2 --- */
+let camBig = null, camTicks = 0;
+async function loadCam(pr) {
+  if (pr.camBusy || isDemo() || !HA.ok) return;
+  let path = '', kind = '';
+  if (pr.x.cam && pr.camOk && (pr.camFail || 0) < 3) { path = '/api/camera_proxy/' + pr.x.cam; kind = 'cam'; }
+  else if (pr.x.cover && pr.coverStamp && (pr.coverLoaded !== pr.coverStamp || pr.picKind !== 'cover')) { path = '/api/image_proxy/' + pr.x.cover; kind = 'cover'; }
+  if (!path) return;
+  pr.camBusy = true;
+  try {
+    const blob = await (await haCall(path)).blob();
+    if (blob.size < 200) throw new Error('empty picture');
+    const old = pr.pic; pr.pic = URL.createObjectURL(blob); pr.picKind = kind; pr.camFail = 0; if (kind === 'cover') pr.coverLoaded = pr.coverStamp;
+    render(); if (camBig === pr) $('#camview img').src = pr.pic;
+    if (old) setTimeout(() => URL.revokeObjectURL(old), 1500);
+  } catch (e) { if (kind === 'cam') pr.camFail = (pr.camFail || 0) + 1; }
+  pr.camBusy = false;
+}
+function loadCams() { HA.printers.slice(0, 6).forEach((p, i) => setTimeout(() => loadCam(p), i * 350)); }
+function openCam(prefix) {
+  const pr = HA.printers.find(p => p.prefix === prefix); if (!pr || !pr.pic) return;
+  camBig = pr; $('#camview img').src = pr.pic; $('#camview b').textContent = pr.name + (pr.picKind === 'cam' ? '' : ' · print preview'); $('#camview').classList.add('on'); loadCam(pr);
+}
+function closeCam() { camBig = null; $('#camview').classList.remove('on'); }
+setInterval(() => {
+  if (document.hidden || isDemo() || !HA.ok) return;
+  camTicks++;
+  if (camBig) { if (camTicks % 2 === 0) loadCam(camBig); return; }                        // big picture: every 2 seconds
+  if (screenIdx !== 1 || $('#settings').classList.contains('on')) return;
+  if (camTicks % 5 === 0) { HA.printers.forEach(p => { if (camTicks % 60 === 0) p.camFail = 0; }); loadCams(); }   // small pictures: every 5 seconds
+}, 1000);
+
+/* --- home page: room lights (WiZ) and smart plugs (Tuya). The printers' own lights are left out on purpose. --- */
+const DEMO_TILES = [{ id: 'demo.1', kind: 'light', name: 'Workshop light', on: true }, { id: 'demo.2', kind: 'light', name: 'Desk lamp', on: false }, { id: 'demo.3', kind: 'plug', name: 'Fan', on: false, watts: 0 }, { id: 'demo.4', kind: 'plug', name: 'Dryer', on: true, watts: 48 },
+  { id: 'demo.5', kind: 'light', name: 'เขียว-ซ้าย', show: 'ซ้าย', g: true, on: true }, { id: 'demo.6', kind: 'light', name: 'เขียว-ขวา', show: 'ขวา', g: true, on: false }, { id: 'demo.7', kind: 'light', name: 'เขียว-บน', show: 'บน', g: true, on: false }];
+const GREEN = 'เขียว', GREEN_CUT = /^เขียว[\s\-_·:.]*/;   // on the green page the name is shown without the word เขียว in front, so it is bigger
+const tapped = new Map();                             // what you just tapped: shown at once, before Home Assistant confirms it
+function buildTiles(all, by) {
+  const PRINTER_WORDS = /chamber|heatbed|nozzle|bambu|printer|\b(3d|a1|a1 ?mini|p1[ps]|x1c?|x2d|h2[cds]?)\b/i;   // 3D printer lights and plugs (e.g. "All 3D" = power for all printers): never shown on the light pages
+  const ofPrinter = id => HA.printers.some(p => id.split('.')[1].startsWith(p.prefix + '_')) || PRINTER_WORDS.test(id) || PRINTER_WORDS.test(((by.get(id) || {}).attributes || {}).friendly_name || '');
+  const usable = e => e.state === 'on' || e.state === 'off' || e.state === 'unavailable';
+  const name = e => String((e.attributes && e.attributes.friendly_name) || e.entity_id).replace(/\s+(Socket|Switch)( \d+)?$/i, '');
+  const byName = (a, b) => a.name.localeCompare(b.name, 'th');
+  const lights = all.filter(e => e.entity_id.startsWith('light.') && !ofPrinter(e.entity_id) && usable(e))
+    .map(e => ({ id: e.entity_id, kind: 'light', name: name(e), on: e.state === 'on', na: e.state === 'unavailable',
+      color: ((e.attributes || {}).supported_color_modes || []).some(m => /hs|rgb|xy/.test(m)) })).sort(byName);   // color = this light can change colour
+  const plugs = all.filter(e => e.entity_id.startsWith('switch.') && !ofPrinter(e.entity_id) && usable(e) && (e.attributes || {}).device_class === 'outlet')
+    .map(e => {
+      const w = by.get('sensor.' + e.entity_id.split('.')[1].replace(/_(socket|switch)(_\d+)?$/, '') + '_power'), n = w ? parseFloat(w.state) : NaN;
+      return { id: e.entity_id, kind: 'plug', name: name(e), on: e.state === 'on', na: e.state === 'unavailable', watts: isNaN(n) ? null : n };
+    }).sort(byName);
+  HA.tiles = lights.concat(plugs).slice(0, 40);
+  HA.tiles.forEach(t => { t.g = t.name.includes(GREEN); t.show = t.name.replace(GREEN_CUT, '') || t.name; });   // anything with เขียว in its name belongs to the green room (page 4)
+  const now = Date.now();
+  HA.tiles.forEach(t => { const w = tapped.get(t.id); if (w && now < w.until) t.on = w.on; else tapped.delete(t.id); });
+}
+async function setTiles(list, on) {                   // switch one thing, or everything, on or off
+  list = list.filter(t => !t.na); if (!list.length) return;
+  list.forEach(t => { t.on = on; tapped.set(t.id, { on, until: Date.now() + (t.kind === 'plug' ? 10000 : 6000) }); }); renderTiles();
+  if (isDemo()) return;
+  try { await haCall('/api/services/homeassistant/turn_' + (on ? 'on' : 'off'), { method: 'POST', body: JSON.stringify({ entity_id: list.map(t => t.id) }) }); setTimeout(haPoll, 2500); }
+  catch (e) { list.forEach(t => { tapped.delete(t.id); t.on = !on; }); renderTiles(); toast('Could not reach Home Assistant'); }
+}
+const allTiles = () => isDemo() ? DEMO_TILES : HA.tiles;
+// two circle pages: page 3 = everything else, page 4 = the green room (เขียว)
+const ROOMS = [{ id: 'h', sec: 's-home', th: 'gold', pick: t => !t.g, none: 'No room lights or smart plugs found yet. They appear here once they are added to Home Assistant.' },
+  { id: 'g', sec: 's-green', th: 'green', green: true, pick: t => !!t.g, none: 'No lights with "เขียว" in the name yet. Rename a light in Home Assistant and it moves here.' }];
+const room = () => ROOMS[screenIdx - 2] || null;
+const tiles = r => allTiles().filter((r || room() || ROOMS[0]).pick).slice(0, 18);
+const ICON = { light: '<svg viewBox="-12 -12 24 24"><path d="M0-10.5Q1.6-1.6 10.5 0 1.6 1.6 0 10.5-1.6 1.6-10.5 0-1.6-1.6 0-10.5Z"/></svg>',
+  plug: '<svg viewBox="-12 -12 24 24"><path d="M0-10.5 9.2-3.6 5.7 8.6H-5.7L-9.2-3.6Z"/><path d="M-9.2-3.6H9.2M0-10.5-3.4-3.6 0 8.6 3.4-3.6Z"/></svg>' };
+
+// the circle itself: two rings of lines that turn slowly in opposite directions, and a star in the middle that glows with the lights
+(function magicCircle() {
+  const TAU = Math.PI * 2, P = (r, a) => (r * Math.cos(a)).toFixed(1) + ',' + (r * Math.sin(a)).toFixed(1);
+  const poly = (n, r, rot) => Array.from({ length: n }, (_, i) => P(r, rot + i * TAU / n)).join(' ');
+  const star = (n, R, r, rot) => Array.from({ length: n * 2 }, (_, i) => P(i % 2 ? r : R, rot + i * TAU / (n * 2))).join(' ');
+  const spark = (r, rot) => { const c = r * 0.15, q = (x, y) => { const a = Math.atan2(y, x) + rot, d = Math.hypot(x, y); return P(d, a); }; return 'M' + q(0, -r) + 'Q' + q(c, -c) + ' ' + q(r, 0) + 'Q' + q(c, c) + ' ' + q(0, r) + 'Q' + q(-c, c) + ' ' + q(-r, 0) + 'Q' + q(-c, -c) + ' ' + q(0, -r) + 'Z'; };
+  const head = c => '<svg class="' + c + '" viewBox="-500 -500 1000 1000" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">';
+  const beads = (n, R, r, rot) => Array.from({ length: n }, (_, i) => { const [x, y] = P(R, rot + i * TAU / n).split(','); return '<circle cx="' + x + '" cy="' + y + '" r="' + r + '" fill="#0b2a2a" stroke-width="3"/>'; }).join('');
+  const tick = (R, n, len) => (len + ' ' + (TAU * R / n - len).toFixed(2));
+  const outer = head('mc-a') + '<circle r="495" stroke-width="4"/><circle r="480" stroke-width="1.5"/>'
+    + '<circle r="460" stroke-width="20" stroke-dasharray="' + tick(460, 72, 3) + '" stroke-linecap="butt" opacity=".75"/>'
+    + '<circle r="460" stroke-width="5" stroke-dasharray="' + tick(460, 12, 34) + '"/><circle r="440" stroke-width="2.5"/>' + beads(6, 480, 12, 0)
+    + Array.from({ length: 6 }, (_, i) => { const [x, y] = P(460, TAU / 12 + i * TAU / 6).split(','); return '<path transform="translate(' + x + ' ' + y + ')" d="' + spark(17, 0) + '" fill="currentColor" stroke="none"/>'; }).join('') + '</svg>';
+  const inner = head('mc-b') + '<circle r="300" stroke-width="2"/><polygon points="' + poly(3, 300, -TAU / 4) + '" stroke-width="2.5"/><polygon points="' + poly(3, 300, TAU / 4) + '" stroke-width="2.5"/>'
+    + '<circle r="232" stroke-width="4" stroke-dasharray="' + tick(232, 60, 2) + '"/><polygon points="' + star(12, 205, 158, 0) + '" stroke-width="1.5"/><circle r="150" stroke-width="2"/>' + beads(6, 300, 11, TAU / 4) + '</svg>';
+  const core = '<svg class="mc-core" viewBox="-500 -500 1000 1000"><path d="' + spark(128, 0) + '" fill="#ffd45e"/><path d="' + spark(70, TAU / 8) + '" fill="#fff6d0"/><circle r="15" fill="#fff"/></svg>';
+  const SUN = '<svg viewBox="-12 -12 24 24"><circle r="4.2"/><path d="M0-10.5V-7.5M0 7.5V10.5M-10.5 0H-7.5M7.5 0H10.5M-7.4-7.4-5.3-5.3M5.3 5.3 7.4 7.4M7.4-7.4 5.3-5.3M-5.3 5.3-7.4 7.4"/></svg>', MOON = '<svg viewBox="-12 -12 24 24"><path d="M4.5-9.6A10 10 0 1 0 9.6 4.5 8 8 0 0 1 4.5-9.6Z"/></svg>';
+  ROOMS.forEach(r => {
+    const sec = $('#' + r.sec), id = r.id;
+    const hueBtn = id === 'h' ? '<button class="tile all" id="h-huebtn" data-key="__hue"><span class="hue-dot"></span><span class="nm">Colour</span></button>' : '';   // colour button: only on the gold page
+    const hueRing = id === 'h' ? '<div id="hue"><div class="hue-ring"></div><div class="hue-mid">White</div></div>' : '';
+    sec.insertAdjacentHTML('beforeend', '<div class="hm"><div class="hm-side"><button class="tile all" id="' + id + '-allon" data-key="__on">' + SUN + '<span class="nm">All on</span></button>' + hueBtn + '</div>'
+      + '<div class="mc" id="' + id + '-mc">' + outer + inner + core + '<div class="mc-ring"></div><div class="mc-grid" id="' + id + '-grid"></div><div class="note" id="' + id + '-note"></div>' + hueRing + '</div>'
+      + '<div class="hm-side"><button class="tile all" id="' + id + '-alloff" data-key="__off">' + MOON + '<span class="nm">All off</span></button></div></div>');
+    const lay = sec.firstChild;                       // a few stars that twinkle in the dark around the circle
+    [[6, 14], [15, 78], [9, 46], [24, 8], [21, 90], [78, 10], [91, 30], [84, 86], [94, 64], [72, 93], [30, 96], [3, 88]].forEach(([x, y], i) => {
+      const t = mk('i', 'tw'); t.style.left = x + '%'; t.style.top = y + '%'; t.style.animationDelay = (-i * 0.83).toFixed(2) + 's'; if (i % 3 === 0) t.style.background = r.green ? '#fff3c4' : '#ffb5dd'; else if (r.green) t.style.background = '#b6ffd6'; sec.insertBefore(t, lay);
+    });
+  });
+  const fx = document.createElement('canvas'); fx.id = 'fx'; $('#s-home').appendChild(fx);   // one canvas for the sparks; it moves to whichever circle page is open
+})();
+
+function ringPlan(n) {                                // where each round button sits on the circle (all numbers are parts of the circle's width)
+  const outer = n <= 12 ? n : Math.min(12, Math.ceil(n * 2 / 3)), inner = n - outer, RO = n <= 6 ? 0.34 : 0.385, RI = 0.19, TAU = Math.PI * 2;
+  let d = Math.min(0.235, TAU * RO / Math.max(outer, 1) / 1.1, 2 * (0.495 - RO)); if (inner) d = Math.min(d, 0.175);
+  const spots = [];
+  for (let i = 0; i < outer; i++) { const a = -Math.PI / 2 + (i + (outer % 2 ? 0 : 0.5)) * TAU / outer; spots.push([0.5 + RO * Math.cos(a), 0.5 + RO * Math.sin(a)]); }
+  for (let i = 0; i < inner; i++) { const a = -Math.PI / 2 + i * TAU / inner; spots.push([0.5 + RI * Math.cos(a), 0.5 + RI * Math.sin(a)]); }
+  return { d, RO, spots };
+}
+function renderTiles() { ROOMS.forEach(renderRoom); }
+function renderRoom(r) {
+  const list = tiles(r), grid = $('#' + r.id + '-grid'), n = list.length, plan = ringPlan(n), mc = $('#' + r.id + '-mc');
+  mc.style.setProperty('--R', plan.RO);
+  keyed(grid, list.map((t, i) => ({ key: t.id, t, at: plan.spots[i] })), it => {
+    const b = mk('button', 'tile'); b.innerHTML = ICON[it.t.kind] || ICON.light; b.append(mk('span', 'nm'), mk('small'));
+    return b;
+  }, (b, it) => {
+    const t = it.t;
+    b.classList.toggle('on', !!t.on && !t.na); b.classList.toggle('na', !!t.na); b.classList.toggle('plug', t.kind === 'plug');
+    b.style.left = (it.at[0] * 100).toFixed(2) + '%'; b.style.top = (it.at[1] * 100).toFixed(2) + '%'; b.style.setProperty('--d', plan.d.toFixed(4));
+    b.querySelector('small').textContent = t.na ? 'Offline' : (t.kind === 'plug' && t.on && t.watts != null ? (t.watts < 10 ? t.watts.toFixed(1) : Math.round(t.watts)) + ' W' : '');
+    b.querySelector('.nm').textContent = (r.green && t.show) || t.name;
+  });
+  const live = list.filter(t => !t.na), lit = live.filter(t => t.on).length;
+  mc.querySelector('.mc-core').style.opacity = (0.16 + 0.84 * (live.length ? lit / live.length : 0)).toFixed(2);   // the middle star glows brighter the more things are on
+  $('#' + r.id + '-note').textContent = n ? '' : (isDemo() ? '' : r.none);
+}
+
+/* --- magic sparks: drawn on one canvas over the Home page, and only while something is flying (so it costs nothing the rest of the time) --- */
+const FX = { c: $('#fx'), list: [], raf: 0, last: 0, u: 7, k: 1, spr: {}, th: 'gold' }, fxg = FX.c.getContext('2d');
+const SPELL = {                                       // the colours of a spell: gold on page 3, emerald in the green room, pink for plugs
+  gold: { glow: 'gold', stars: ['#ffffff', '#ffe27a', '#ffc93c', '#ff9fd2', '#c3b1ff'], ray: ['#ffd24a', '#fff6d0'], ring: '#fff3c4', dash: ['#ffffff', '#ffd24a', '#ff9fd2', '#c3b1ff'], wink: ['#ffe27a', '#ff9fd2', '#c3b1ff'], dots: ['#ffd24a', '#8fe3ff', '#ff9fd2'], big: '#ffe27a' },
+  green: { glow: 'green', stars: ['#ffffff', '#b6ffd6', '#5df0a0', '#ffe27a', '#8fe3ff'], ray: ['#5df0a0', '#eafff3'], ring: '#d6ffe8', dash: ['#ffffff', '#5df0a0', '#ffe27a', '#8fe3ff'], wink: ['#8dffc0', '#ffe27a', '#8fe3ff'], dots: ['#5df0a0', '#ffe27a', '#8fe3ff'], big: '#8dffc0' },
+  pink: { glow: 'pink', stars: ['#ffffff', '#ffc2e2', '#ff86c6', '#ffe27a', '#c3b1ff'], ray: ['#ff9fd2', '#fff0f8'], ring: '#ffe3f2', dash: ['#ffffff', '#ff9fd2', '#ffe27a', '#c3b1ff'], wink: ['#ff9fd2', '#ffe27a', '#c3b1ff'], dots: ['#ff9fd2', '#ffe27a', '#8fe3ff'], big: '#ff9fd2' } };
+const MOONS = ['#ffffff', '#cfd8ff', '#b9a2ff', '#8fe3ff'];
+function fxFit() { FX.k = Math.min(window.devicePixelRatio || 1, 1.5); FX.c.width = Math.round(innerWidth * FX.k); FX.c.height = Math.round(innerHeight * FX.k); FX.u = ($('#h-mc').clientWidth || innerHeight) / 100; }
+function fxSprite(name, rgb) {                        // a soft round glow, painted once and then stamped
+  const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), gr = g.createRadialGradient(64, 64, 0, 64, 64, 64);
+  gr.addColorStop(0, 'rgba(255,255,255,1)'); gr.addColorStop(0.22, 'rgba(' + rgb + ',.85)'); gr.addColorStop(1, 'rgba(' + rgb + ',0)'); g.fillStyle = gr; g.fillRect(0, 0, 128, 128); FX.spr[name] = c;
+}
+fxSprite('gold', '255,205,80'); fxSprite('moon', '170,160,255'); fxSprite('pink', '255,150,205'); fxSprite('green', '90,240,160');
+function fxAdd(p) { p.t = -(p.delay || 0); FX.list.push(p); if (!FX.raf) { FX.last = performance.now(); FX.raf = requestAnimationFrame(fxFrame); } }
+function fxFrame(now) {
+  const dt = Math.min(48, Math.max(0, now - FX.last)), g = fxg, L = FX.list; FX.last = now;
+  g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, FX.c.width, FX.c.height); g.globalCompositeOperation = 'lighter';
+  let n = 0;
+  for (let i = 0; i < L.length; i++) { const p = L[i]; p.t += dt; if (p.t >= p.life) continue; L[n++] = p; if (p.t >= 0) { g.setTransform(FX.k, 0, 0, FX.k, 0, 0); fxDraw(g, p, p.t / p.life, dt / 1000); } }
+  L.length = n; g.globalAlpha = 1;
+  FX.raf = n ? requestAnimationFrame(fxFrame) : 0;
+  if (!n) { g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, FX.c.width, FX.c.height); }
+}
+function fxAt(g, x, y, rot, sc) { const c = Math.cos(rot) * sc * FX.k, s = Math.sin(rot) * sc * FX.k; g.setTransform(c, s, -s, c, x * FX.k, y * FX.k); }
+function fxSpark(g) { g.beginPath(); g.moveTo(0, -1); g.quadraticCurveTo(0.15, -0.15, 1, 0); g.quadraticCurveTo(0.15, 0.15, 0, 1); g.quadraticCurveTo(-0.15, 0.15, -1, 0); g.quadraticCurveTo(-0.15, -0.15, 0, -1); g.fill(); }   // a four-point sparkle
+function fxStar5(g) { g.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, r = i % 2 ? 0.5 : 1; g.lineTo(r * Math.cos(a), r * Math.sin(a)); } g.closePath(); g.fill(); }                                    // a chubby five-point star
+function fxMoon(g) { g.beginPath(); g.arc(0, 0, 1, Math.PI / 3, Math.PI * 5 / 3, false); g.arc(0.55, 0, 0.8675, 4.655, 1.628, true); g.closePath(); g.fill(); }
+function fxDraw(g, p, u, ds) {
+  const e = 1 - Math.pow(1 - u, 3);
+  if (p.k === 'glow') { const r = p.r0 + (p.r1 - p.r0) * e; g.globalAlpha = (1 - u) * (1 - u) * p.a; g.drawImage(FX.spr[p.c], p.x - r, p.y - r, r * 2, r * 2); }
+  else if (p.k === 'ray') { const r2 = p.r0 + p.len * e, r1 = p.r0 + p.len * e * e * 0.92; g.globalAlpha = (1 - u) * p.a; g.strokeStyle = p.c; g.lineWidth = p.w * (1 - u * 0.7); g.lineCap = 'round'; g.beginPath(); g.moveTo(p.x + p.cx * r1, p.y + p.cy * r1); g.lineTo(p.x + p.cx * r2, p.y + p.cy * r2); g.stroke(); }
+  else if (p.k === 'ring') { const r = p.r0 + (p.r1 - p.r0) * e; g.globalAlpha = (1 - u) * p.a; g.strokeStyle = p.c; g.lineWidth = p.w * (1 - u * 0.6); g.beginPath(); g.arc(p.x, p.y, Math.max(0.1, r), 0, 6.3); g.stroke(); }
+  else if (p.k === 'dash') {                          // a ring of short lines flying outward, like a tiny firework
+    const r = p.r0 + (p.r1 - p.r0) * e, len = p.len * (1 - u * 0.8), m = p.cols.length; g.globalAlpha = (1 - u) * p.a; g.lineWidth = p.w; g.lineCap = 'round';
+    for (let j = 0; j < m; j++) { g.strokeStyle = p.cols[j]; g.beginPath(); for (let i = j; i < p.n; i += m) { const a = p.rot + i * 6.2832 / p.n, c = Math.cos(a), s = Math.sin(a), rr = r * (i % 2 ? 1 : 0.86); g.moveTo(p.x + c * rr, p.y + s * rr); g.lineTo(p.x + c * (rr + len), p.y + s * (rr + len)); } g.stroke(); }
+  }
+  else if (p.k === 'dots') {                          // a ring of coloured dots around a winking star
+    const r = p.r0 + (p.r1 - p.r0) * e, m = p.cols.length; g.globalAlpha = Math.sin(Math.PI * u) * p.a;
+    for (let j = 0; j < m; j++) { g.fillStyle = p.cols[j]; g.beginPath(); for (let i = j; i < p.n; i += m) { const a = p.rot + u * 1.2 + i * 6.2832 / p.n, x = p.x + Math.cos(a) * r, y = p.y + Math.sin(a) * r; g.moveTo(x + p.w, y); g.arc(x, y, p.w, 0, 6.3); } g.fill(); }
+  }
+  else if (p.k === 'star') {                          // a little star that flies out, slows down and shrinks away
+    const drag = Math.pow(p.drag, ds * 60); p.x += p.vx * ds; p.y += p.vy * ds; p.vx *= drag; p.vy = p.vy * drag + p.grav * ds; p.rot += p.spin * ds;
+    const s = p.s * (u < 0.14 ? u / 0.14 : 1 - Math.pow((u - 0.14) / 0.86, 2)); if (s <= 0.05) return;
+    g.globalAlpha = p.a * (u > 0.75 ? (1 - u) / 0.25 : 1); g.fillStyle = p.c; fxAt(g, p.x, p.y, p.rot, s); if (p.sh === 5) fxStar5(g); else fxSpark(g);
+  }
+  else if (p.k === 'wink') {                          // a big sparkle that winks: it pops open, twinkles and closes
+    const s = p.s * Math.sin(Math.PI * u) * (1 + 0.22 * Math.sin(u * Math.PI * 5)); if (s <= 0.05) return;
+    g.globalAlpha = p.a; g.fillStyle = p.c; fxAt(g, p.x, p.y, p.rot + u * p.spin, s); fxSpark(g);
+    g.fillStyle = '#fff'; fxAt(g, p.x, p.y, p.rot + u * p.spin + 0.785, s * 0.45); fxSpark(g);
+  }
+  else if (p.k === 'moon') { const s = p.s * Math.min(1, u / 0.2) * (u > 0.7 ? (1 - u) / 0.3 : 1); if (s <= 0.05) return; g.globalAlpha = p.a; g.fillStyle = p.c; fxAt(g, p.x, p.y - p.rise * e, -0.5 + 0.35 * e, s); fxMoon(g); }
+}
+// the spell itself. on = a golden star burst; off = a soft moonlit shimmer that falls like stardust. k is the strength (1 = one button, less when many go at once)
+function cast(x, y, on, k, delay, rad, theme) {
+  const u = FX.u, R = Math.random, TAU = Math.PI * 2, pick = a => a[Math.floor(R() * a.length)], add = p => { p.x = x; p.y = y; p.delay = delay || 0; fxAdd(p); }, r0 = (rad || 9 * u) * 0.8, th = SPELL[theme || FX.th] || SPELL.gold;
+  if (on) {
+    add({ k: 'glow', c: th.glow, r0: 6 * u, r1: 30 * u * Math.sqrt(k), a: 1, life: 420 });
+    add({ k: 'ring', c: th.ring, r0: 7 * u, r1: 23 * u, w: 0.7 * u, a: 0.9, life: 520 });
+    add({ k: 'dash', cols: th.dash, n: 20, rot: R() * TAU, r0: r0, r1: r0 + 17 * u, len: 5.5 * u, w: 0.38 * u, a: 0.95, life: 850 });
+    for (let i = 0, n = Math.round(11 * k); i < n; i++) { const a = R() * TAU; add({ k: 'ray', c: th.ray[i % 3 ? 0 : 1], cx: Math.cos(a), cy: Math.sin(a), r0: r0 * 0.6, len: (24 + R() * 24) * u, w: (0.35 + R() * 0.5) * u, a: 0.85, life: 340 + R() * 240 }); }
+    for (let i = 0, n = Math.round(15 * k); i < n; i++) {
+      const a = (i + R() * 0.8) * TAU / n, v = (40 + R() * 70) * u, st = { k: 'star', sh: i % 3 === 0 ? 5 : 4, c: pick(th.stars), vx: Math.cos(a) * v, vy: Math.sin(a) * v, drag: 0.94, grav: 9 * u, rot: R() * TAU, spin: (R() - 0.5) * 7, s: (1.4 + R() * 2.2) * u, a: 1, life: 900 + R() * 700 };
+      add(st); st.x += Math.cos(a) * r0; st.y += Math.sin(a) * r0;   // the stars start at the edge of the button, so they are not lost in its glow
+    }
+    for (let i = 0, n = k >= 1 ? 3 : 1; i < n; i++) {
+      const a = R() * TAU, d = r0 + (9 + R() * 12) * u, w = { k: 'wink', c: pick(th.wink), rot: R() * 0.5, spin: 0.9, s: (3.4 + R() * 2.4) * u, a: 1, life: 760 + R() * 300 };
+      add(w); w.x = x + Math.cos(a) * d; w.y = y + Math.sin(a) * d; w.t -= 120 + i * 220;
+      if (i === 0) { const o = { k: 'dots', cols: th.dots, n: 15, rot: R() * TAU, r0: 2 * u, r1: w.s * 1.25, w: 0.3 * u, a: 0.95, life: w.life + 160 }; add(o); o.x = w.x; o.y = w.y; o.t = w.t; }
+    }
+  } else {
+    add({ k: 'glow', c: 'moon', r0: 22 * u * Math.sqrt(k), r1: 6 * u, a: 0.8, life: 420 });
+    add({ k: 'ring', c: '#cfd8ff', r0: 22 * u, r1: 6 * u, w: 0.5 * u, a: 0.8, life: 440 });
+    add({ k: 'dots', cols: MOONS, n: 14, rot: R() * TAU, r0: 16 * u, r1: 8 * u, w: 0.32 * u, a: 0.9, life: 620 });
+    for (let i = 0, n = Math.round(12 * k); i < n; i++) {
+      const a = (i + R() * 0.8) * TAU / n, v = (10 + R() * 18) * u, st = { k: 'star', sh: i % 4 === 0 ? 5 : 4, c: pick(MOONS), vx: Math.cos(a) * v, vy: Math.sin(a) * v - 8 * u, drag: 0.95, grav: 46 * u, rot: R() * TAU, spin: (R() - 0.5) * 5, s: (1.1 + R() * 1.7) * u, a: 0.95, life: 900 + R() * 600 };
+      add(st); st.x += Math.cos(a) * r0; st.y += Math.sin(a) * r0;
+    }
+    if (k >= 1) { add({ k: 'moon', c: '#e6e0ff', s: 4.2 * u, rise: r0 + 7 * u, a: 0.95, life: 1000 }); const w = { k: 'wink', c: '#cfd8ff', rot: 0, spin: 0.8, s: 2.6 * u, a: 1, life: 600 }; add(w); w.x = x + 7 * u; w.y = y - r0 - 11 * u; w.t -= 300; }
+  }
+}
+function castAt(el, on, k, delay) {                   // start the spell in the middle of a button, and make the button itself "pop"
+  if (!el) return; const r = el.getBoundingClientRect(), o = FX.c.getBoundingClientRect();
+  if (!FX.c.width || FX.c.width !== Math.round(innerWidth * FX.k)) fxFit();
+  cast(r.left + r.width / 2 - o.left, r.top + r.height / 2 - o.top, on, k, delay, r.width / 2, el.classList.contains('plug') ? 'pink' : '');
+  el.classList.remove('cast'); void el.offsetWidth; el.style.animationDelay = (delay || 0) + 'ms'; el.classList.add('cast');
+}
+addEventListener('animationend', e => { if (e.animationName === 'cast') e.target.classList.remove('cast'); });
+const tileEl = id => $$('.mc-grid .tile').find(b => b.dataset.key === id);
+function tapTile(id) {
+  const r = room() || ROOMS[0];
+  if (id === '__on' || id === '__off') {              // All on / All off: the spell runs round the whole circle (only the lights of the page you are on)
+    const on = id === '__on', list = tiles(r).filter(t => !t.na); lightSound(true);
+    castAt($('#' + r.id + (on ? '-allon' : '-alloff')), on, 0.6, 0);
+    list.forEach((t, i) => castAt(tileEl(t.id), on, list.length > 8 ? 0.45 : 0.6, 60 + i * 45));
+    const m = $('#' + r.id + '-mc').getBoundingClientRect(), o = FX.c.getBoundingClientRect(), u = FX.u;
+    fxAdd({ k: 'ring', c: on ? SPELL[r.th].big : '#b9a2ff', x: m.left + m.width / 2 - o.left, y: m.top + m.height / 2 - o.top, r0: on ? 4 * u : 50 * u, r1: on ? 50 * u : 4 * u, w: 1.1 * u, a: 0.8, life: 800 });
+    setTiles(list, on); return;
+  }
+  if (id === '__hue') { castAt($('#h-huebtn'), true, 0.5, 0); $('#hue').classList.add('on'); return; }   // the colour button opens the hue ring
+  const t = allTiles().find(q => q.id === id); if (!t || t.na) return;
+  lightSound(); castAt(tileEl(id), !t.on, 1, 0); setTiles([t], !t.on);
+}
+
+/* --- colour spell: pick a colour on the ring, a spell runs round the circle, and every colour light changes at once --- */
+function hueTap(x, y) {
+  const box = $('#hue').getBoundingClientRect(), cx = box.left + box.width / 2, cy = box.top + box.height / 2, d = Math.hypot(x - cx, y - cy) / (box.width / 2);
+  if (d < 0.32) return castColour(null);              // the middle: back to white
+  if (d > 0.6 && d < 0.98) return castColour(Math.round((Math.atan2(x - cx, cy - y) * 180 / Math.PI + 360) % 360));   // on the ring: the angle is the colour (0 = red at the top)
+  $('#hue').classList.remove('on');                    // anywhere else: close
+}
+function castColour(hue) {
+  $('#hue').classList.remove('on');
+  const r = ROOMS[0], css = hue == null ? '#fff3d6' : 'hsl(' + hue + ',100%,62%)', soft = hue == null ? '#ffffff' : 'hsl(' + hue + ',100%,85%)';
+  const rgb = hue == null ? '255,240,200' : (() => { const f = n => { const k = (n + hue / 30) % 12; return Math.round(255 * (0.62 - 0.38 * Math.max(-1, Math.min(k - 3, 9 - k, 1)))); }; return f(0) + ',' + f(8) + ',' + f(4); })();
+  fxSprite('hue', rgb);                                // the spell's colours, made from the colour you picked
+  SPELL.hue = { glow: 'hue', stars: ['#ffffff', css, soft, css], ray: [css, soft], ring: soft, dash: ['#ffffff', css, soft], wink: [css, soft, '#ffffff'], dots: [css, soft, '#ffffff'], big: css };
+  const list = tiles(r).filter(t => t.kind === 'light' && !t.na && (isDemo() || t.color));
+  lightSound(true);
+  const mc = $('#h-mc'); mc.style.color = css; setTimeout(() => { mc.style.color = ''; }, 2200);   // the circle's lines glow in the new colour for a moment
+  if (!FX.c.width || FX.c.width !== Math.round(innerWidth * FX.k)) fxFit();
+  const m = mc.getBoundingClientRect(), o = FX.c.getBoundingClientRect(), u = FX.u, X = m.left + m.width / 2 - o.left, Y = m.top + m.height / 2 - o.top;
+  cast(X, Y, true, 1.2, 0, 10 * u, 'hue');           // 1. a burst in the middle
+  fxAdd({ k: 'ring', c: css, x: X, y: Y, r0: 4 * u, r1: 50 * u, w: 1.4 * u, a: 0.9, life: 900 });
+  fxAdd({ k: 'dash', cols: SPELL.hue.dash, n: 36, rot: 0, x: X, y: Y, r0: 6 * u, r1: 46 * u, len: 5 * u, w: 0.4 * u, a: 0.9, life: 1100 });
+  list.forEach((t, i) => { const el = tileEl(t.id); if (!el) return;   // 2. then each light, one after another round the circle
+    const b = el.getBoundingClientRect(); cast(b.left + b.width / 2 - o.left, b.top + b.height / 2 - o.top, true, list.length > 8 ? 0.45 : 0.6, 350 + i * 70, b.width / 2, 'hue');
+    el.classList.remove('cast'); void el.offsetWidth; el.style.animationDelay = (350 + i * 70) + 'ms'; el.classList.add('cast'); });
+  if (!list.length) { toast('No colour lights on this page'); return; }
+  list.forEach(t => { t.on = true; tapped.set(t.id, { on: true, until: Date.now() + 6000 }); }); renderTiles();
+  if (isDemo()) return;
+  const body = { entity_id: list.map(t => t.id) }; if (hue == null) body.color_temp_kelvin = 4000; else body.hs_color = [hue, 100];   // 3. all lights change together
+  haCall('/api/services/light/turn_on', { method: 'POST', body: JSON.stringify(body) }).then(() => setTimeout(haPoll, 2500)).catch(() => toast('Could not reach Home Assistant'));
+}
+
+/* ------------------------------------------------------------------ navigation */
+document.body.classList.add('face');
+const N = 4, track = $('#track'), dots = $('#dots');
+let screenIdx = 0, dotTimer = 0;
+for (let i = 0; i < N; i++) dots.append(document.createElement('i'));
+function go(i) {
+  screenIdx = clamp(i, 0, N - 1);
+  track.classList.remove('drag'); track.style.transform = 'translate3d(' + (-screenIdx * 100) + 'vw,0,0)';
+  $$('.screen').forEach((s, k) => s.classList.toggle('active', k === screenIdx));
+  $$('#dots i').forEach((d, k) => d.classList.toggle('on', k === screenIdx));
+  $('#gear').classList.toggle('on', screenIdx !== 0); $('#batt').classList.toggle('shift', screenIdx !== 0); const rm = room(); document.body.classList.toggle('magic', !!rm); document.body.classList.toggle('face', screenIdx === 0); document.body.classList.toggle('green', !!(rm && rm.green));
+  dots.classList.remove('quiet'); clearTimeout(dotTimer);
+  if (screenIdx !== 1) dotTimer = setTimeout(() => dots.classList.add('quiet'), 3000);
+  if (rm) warm(0); else if (warmOsc && !warmTimer) warm(15000);                                 // on the light pages the speaker stays awake, so every tap sounds at once
+  if (rm) { if (FX.c.parentNode.id !== rm.sec) { FX.list.length = 0; $('#' + rm.sec).appendChild(FX.c); } FX.th = rm.th; fxFit(); renderTiles(); if (!isDemo()) haPoll(); }
+  if (screenIdx === 1) loadCams();
+  render(); step();
+}
+let toastTimer = 0;
+function toast(msg, ms) { const t = $('#toast'); t.textContent = msg; t.classList.add('on'); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove('on'), ms || 3200); }
+
+// swipe, tap and long-press
+const app = $('#app'); let ptr = null, holdTimer = 0;
+app.addEventListener('pointerdown', e => {
+  if ($('#hue').classList.contains('on')) { if (e.target.closest('#hue')) hueTap(e.clientX, e.clientY); else $('#hue').classList.remove('on'); return; }   // the hue ring is open: a tap picks a colour, or closes it
+  const tile = e.target.closest('.tile');
+  if (!tile && e.target.closest('button,input,select,a,#settings')) return;
+  ptr = { id: e.pointerId, x: e.clientX, y: e.clientY, t: performance.now(), drag: false, held: false, tile, cam: e.target.closest('.pc-cam'), err: e.target.closest('.fb.err') };
+  if (tile) tile.classList.add('press');                 // the button looks pressed the moment the finger lands
+  if (screenIdx === 0 && !ptr.err) {
+    touchStart(e.clientX, e.clientY);
+    holdTimer = setTimeout(() => { if (ptr && !ptr.drag) { ptr.held = true; touchCancel(); openSettings(); } }, 1000);
+  }
+});
+app.addEventListener('pointermove', e => {
+  if (!ptr || e.pointerId !== ptr.id) return;
+  const dx = e.clientX - ptr.x, dy = e.clientY - ptr.y;
+  if (!ptr.drag && Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy)) { ptr.drag = true; clearTimeout(holdTimer); track.classList.add('drag'); dots.classList.remove('quiet'); if (F.touchDown) touchCancel(); }
+  if (!ptr.drag && F.touchDown) touchMove(e.clientX, e.clientY);
+  if (Math.abs(dx) > 14 || Math.abs(dy) > 14) clearTimeout(holdTimer);
+  if (ptr.drag) { const edge = (screenIdx === 0 && dx > 0) || (screenIdx === N - 1 && dx < 0); track.style.transform = 'translate3d(' + (-screenIdx * innerWidth + dx * (edge ? 0.25 : 1)) + 'px,0,0)'; }
+});
+function endPtr(e) {
+  if (!ptr || e.pointerId !== ptr.id) return;
+  clearTimeout(holdTimer);
+  const dx = e.clientX - ptr.x, dt = performance.now() - ptr.t, p = ptr; ptr = null;
+  const far = p.drag && (Math.abs(dx) > innerWidth * 0.16 || (Math.abs(dx) > 40 && dt < 260)), moved = Math.hypot(dx, e.clientY - p.y);
+  if (p.tile) p.tile.classList.remove('press');
+  if (p.tile && !far && moved < 34 && e.type === 'pointerup') { if (p.drag) go(screenIdx); tapTile(p.tile.dataset.key); }   // a tap on a light or plug (a slightly shaky finger still counts)
+  else if (p.drag) go(screenIdx + (far ? (dx < 0 ? 1 : -1) : 0));
+  else if (p.err && e.type === 'pointerup') { const pr = printers().find(q => 'e:' + q.prefix === p.err.dataset.key); if (pr) { pr.ack = pr.d.error; render(); } }   // tap a problem line to hide it
+  else if (p.cam && e.type === 'pointerup') openCam(p.cam.dataset.cam);                  // tap a camera to see it big
+  else if (!p.held && screenIdx === 0 && e.type === 'pointerup') touchReact(e.clientX, e.clientY);
+  else if (F.touchDown) touchCancel();
+}
+app.addEventListener('pointerup', endPtr); app.addEventListener('pointercancel', endPtr);
+
+// keyboard (for testing on a PC) and Joy-Cons / gamepad
+let keyReact = 0;
+const FACEKEYS = '1234567890-=[]';                       // one key per face, in the same order as the settings list
+addEventListener('keydown', e => {
+  if (e.target.closest && e.target.closest('input,select')) return;
+  if (e.key === 'ArrowRight') go(screenIdx + 1); else if (e.key === 'ArrowLeft') go(screenIdx - 1);
+  else if (e.key === ' ') poke(); else if (e.key === 's') openSettings(); else if (e.key === 'Escape') closeSettings();
+  else if (FACEKEYS.includes(e.key)) react(ORDER[FACEKEYS.indexOf(e.key)], 6000);
+  else if (e.key === 'r') { react(REACTIONS[keyReact % REACTIONS.length], 4000); keyReact++; }
+});
+let padTimer = 0, padPrev = {};
+addEventListener('gamepadconnected', () => {
+  if (padTimer) return;
+  padTimer = setInterval(() => {
+    const pads = navigator.getGamepads ? Array.from(navigator.getGamepads()).filter(Boolean) : [];
+    if (!pads.length) { clearInterval(padTimer); padTimer = 0; return; }
+    const now = {};
+    for (const g of pads) {
+      const b = i => !!(g.buttons[i] && g.buttons[i].pressed), ax = g.axes[0] || 0;
+      now.left = now.left || b(14) || b(4) || ax < -0.6; now.right = now.right || b(15) || b(5) || ax > 0.6; now.a = now.a || b(0) || b(1);
+    }
+    if (now.left && !padPrev.left) go(screenIdx - 1);
+    if (now.right && !padPrev.right) go(screenIdx + 1);
+    if (now.a && !padPrev.a && screenIdx === 0) poke();
+    padPrev = now;
+  }, 140);
+});
+
+/* ------------------------------------------------------------------ settings panel */
+function buildFaceRows() {
+  const box = $('#st-faces'); box.textContent = '';
+  ORDER.forEach(k => {
+    const row = document.createElement('div'); row.className = 'row';
+    const name = document.createElement('span'); name.textContent = EXPR[k].label;
+    const r = document.createElement('input'); r.type = 'range'; r.min = 0; r.max = 100; r.step = 1; r.value = S.weights[k]; r.dataset.k = k;
+    const out = document.createElement('output'); out.dataset.k = k;
+    const b = document.createElement('button'); b.className = 'btn'; b.textContent = 'Show';
+    b.addEventListener('click', () => { closeSettings(); go(0); react(k, 6000); });
+    r.addEventListener('input', () => { S.weights[k] = +r.value; saveSettings(); shares(); });
+    row.append(name, r, out, b); box.append(row);
+  });
+  shares();
+}
+function shares() {
+  let tot = 0; ORDER.forEach(k => tot += S.weights[k]);
+  $$('#st-faces output').forEach(o => { o.textContent = tot ? Math.round(S.weights[o.dataset.k] / tot * 100) + '%' : '0%'; });
+}
+function fillSettings() {
+  buildFaceRows();
+  $('#st-energy').value = S.energy; $('#st-night').checked = S.nightSleep; $('#st-nfrom').value = S.nightFrom; $('#st-nto').value = S.nightTo;
+  $('#st-pview').value = S.printView; $('#st-source').value = S.source; $('#st-haurl').value = S.haUrl; $('#st-hatoken').value = S.haToken; $('#st-sound').value = S.sound ? 'on' : 'off'; $('#st-snap').value = String(S.snapMin);
+}
+function openSettings() { fillSettings(); render(); $('#settings').classList.add('on'); }
+function closeSettings() { $('#settings').classList.remove('on'); step(); }
+const bind = (id, ev, fn) => $(id).addEventListener(ev, e => { fn(e.target); saveSettings(); render(); });
+bind('#st-energy', 'input', t => S.energy = +t.value);
+bind('#st-night', 'change', t => { S.nightSleep = t.checked; F.end = 0; });
+bind('#st-nfrom', 'change', t => S.nightFrom = clamp(parseInt(t.value) || 0, 0, 23));
+bind('#st-nto', 'change', t => S.nightTo = clamp(parseInt(t.value) || 0, 0, 23));
+bind('#st-pview', 'change', t => S.printView = t.value);
+bind('#st-snap', 'change', t => { S.snapMin = +t.value; SNAP.next = 0; });
+$('#st-snapnow').addEventListener('click', () => { closeSettings(); snapshot(true); });
+bind('#st-source', 'change', t => { S.source = t.value; startData(); });
+bind('#st-sound', 'change', t => S.sound = t.value === 'on');
+$('#st-sndfix').addEventListener('click', () => { newAudio(); setTimeout(() => sound('magic', true), 300); toast('🔧 New sound engine made: you should hear the magic chime'); });
+$('#st-sndtest').addEventListener('click', () => {    // plays the magic sound and says what the sound engine is doing
+  const before = actx ? actx.state : 'none', n = Object.keys(BUF).length;
+  sound('magic', true);
+  setTimeout(() => toast('🔊 engine: ' + before + ' → ' + (actx ? actx.state : 'none') + ' · sounds ready: ' + n + '/' + Object.keys(SND).length + ' · setting: ' + (S.sound ? 'On' : 'Off'), 8000), 700);
+});
+$('#st-snd1').addEventListener('click', () => sound('start', true));
+$('#st-snd2').addEventListener('click', () => finishSound(true));
+bind('#st-haurl', 'change', t => S.haUrl = t.value.trim());
+bind('#st-hatoken', 'change', t => S.haToken = t.value.trim());
+$('#st-close').addEventListener('click', closeSettings);
+$('#gear').addEventListener('click', openSettings);
+$('#st-reset').addEventListener('click', () => { const keep = { haUrl: S.haUrl, haToken: S.haToken, source: S.source, dashPath: S.dashPath, sound: S.sound, snapMin: S.snapMin }; S = Object.assign(JSON.parse(JSON.stringify(DEFAULTS)), keep); saveSettings(); fillSettings(); render(); });
+$('#st-connect').addEventListener('click', async () => { S.source = 'auto'; $('#st-source').value = 'auto'; saveSettings(); $('#st-status').textContent = 'Connecting…'; await startData(); });
+
+$('#camview').addEventListener('click', closeCam);
+
+/* ------------------------------------------------------------------ start */
+let dataTimer = 0, tickCount = 0, dataGen = 0;
+async function startData() {
+  const gen = ++dataGen;
+  clearInterval(dataTimer); tickCount = 0; fallback = false;
+  if (S.source !== 'demo') {
+    await haDiscover();
+    if (gen !== dataGen) return;                       // settings changed while we were waiting
+    if (!HA.ok) fallback = true;                       // no Home Assistant yet: show the pretend printer
+  }
+  if (isDemo()) demoTick();
+  renderTiles(); render();
+  dataTimer = setInterval(async () => {
+    tickCount++;
+    if (S.source === 'demo') { demoTick(); return; }
+    if (fallback) {
+      demoTick();
+      if (tickCount % 60 === 0) { await haDiscover(); if (gen === dataGen && HA.ok) { fallback = false; renderTiles(); render(); } }   // look for Home Assistant once a minute
+      return;
+    }
+    if (!HA.ok) { if (tickCount % 30 === 0) haDiscover(); return; }       // retry every 30 s
+    if (tickCount % (screenIdx >= 2 ? 5 : anyBusy() ? 10 : 30) === 0) haPoll();   // every 5 s on the light pages, 10 s while a printer is busy, 30 s otherwise
+    else if (screenIdx === 1 && tickCount % 20 === 0) render();           // keep the finish times fresh
+  }, 1000);
+}
+addEventListener('resize', fitCanvas); addEventListener('resize', fxFit);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) step(); });
+window.BMO = { sparks: () => FX.list.length, react, go, poke, showBattery, snapshot, snaps: () => $$('#snaps .snap b').map(b => b.textContent), settings: () => S, printers: () => printers().map(p => Object.assign({ prefix: p.prefix, name: p.name, pic: p.picKind || '' }, p.d)), sound, faces: ORDER, reactions: REACTIONS, face: () => F.cur, frame: () => F.i, look: () => [LKX, LKY],
+  pose: (name, i, closed) => { FROZEN = true; LKX = LKY = 0; drawPose(EXPR[name].frames[i || 0], !!closed); return EXPR[name].frames.length; }, unfreeze: () => { FROZEN = false; paint(); },
+  blend: (n1, i1, n2, i2, u, lin) => { FROZEN = true; LKX = LKY = 0; drawBlend(EXPR[n1].frames[i1 || 0], EXPR[n2].frames[i2 || 0], u, !!lin, 1); }, busy: () => F.busy || !!F.raf, eyes: () => EXPR[F.cur].frames[0].eL.t, endsIn: () => F.end - performance.now(), book: (t, c) => { if (t != null) BOOK.title = BOOK_TITLES[t]; if (c != null) BOOK.color = BOOK_COLORS[c]; return BOOK.title.join(' '); }, readCry: () => { F.readCryAt = performance.now(); } };
+
+/* --- the Switch's battery: a small icon in the top right corner --- */
+async function readBattery() {
+  try { if (window.fully && typeof fully.getBatteryLevel === 'function') { const v = Number(fully.getBatteryLevel()); if (v >= 0 && v <= 100) return { pct: v, chg: typeof fully.isPlugged === 'function' && !!fully.isPlugged() }; } } catch (e) {}   // Fully Kiosk Browser
+  try { if (navigator.getBattery) { const b = await navigator.getBattery(); return { pct: b.level * 100, chg: b.charging }; } } catch (e) {}                                                                           // ordinary browsers (secure pages only)
+  return null;                                        // this browser does not tell: show nothing
+}
+async function showBattery() {
+  const b = await readBattery(), el = $('#batt');
+  el.classList.toggle('on', !!b); if (!b) return;
+  const p = clamp(Math.round(b.pct), 0, 100);
+  el.querySelector('b').style.width = 'calc(' + p + '% - 2px)'; el.querySelector('span').textContent = p + '%' + (b.chg ? ' ⚡' : '');
+  el.classList.toggle('low', p <= 15 && !b.chg);
+}
+showBattery(); setInterval(showBattery, 60000);
+
+/* --- label printer: the 2 corner buttons on page 1 open label.html (the same page also works alone on the PC) --- */
+// the box button: grey = printer not found yet (tap = look for it once, no searching all the time); coloured = tap prints the shop label
+let lblBusy = false, lblOk = false; try { lblOk = localStorage.getItem('bmo.lblok') === '1'; } catch (e) {}
+const lblBtn = $('.lbl');
+function lblSet(ok) { lblOk = ok; lblBtn.classList.toggle('off', !ok); try { localStorage.setItem('bmo.lblok', ok ? '1' : '0'); } catch (e) {} }
+lblSet(lblOk);
+async function shellCmd(name) {                       // run a Home Assistant shell command and get its result (0 = it worked)
+  const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 30000);
+  try { const r = await haCall('/api/services/shell_command/' + name + '?return_response', { method: 'POST', body: '{}', signal: ctl.signal }); const j = await r.json(); return ((j.service_response || j).returncode) | 0; }
+  finally { clearTimeout(t); }
+}
+function lblStars(b, n) {                             // a little burst of sparkly stars around the box
+  const r = b.getBoundingClientRect(), sec = $('#s-face'), o = sec.getBoundingClientRect(), cx = r.left + r.width / 2 - o.left, cy = r.top + r.height / 2 - o.top;
+  const COL = ['#ffe27a', '#ffc93c', '#ff9fd2', '#ffffff', '#8fe3ff', '#c3b1ff'];
+  for (let i = 0; i < n; i++) {
+    const s = mk('i', 'lblstar'), a = i / n * Math.PI * 2 + Math.random() * 0.4, d = 9 + Math.random() * 11;
+    s.style.left = cx + 'px'; s.style.top = cy + 'px'; s.style.background = COL[i % COL.length];
+    s.style.setProperty('--dx', Math.cos(a) * d + 'vmin'); s.style.setProperty('--dy', Math.sin(a) * d + 'vmin'); s.style.setProperty('--s', (0.5 + Math.random() * 0.8).toFixed(2));
+    s.style.animationDelay = (Math.random() * 80) + 'ms'; sec.append(s); setTimeout(() => s.remove(), 1000);
+  }
+}
+function boxSpell(b) {                                // the same gold spell as tapping a light on the magic circle, from the middle of the box
+  const sec = $('#s-face'); if (FX.c.parentNode !== sec) { FX.list.length = 0; sec.appendChild(FX.c); }   // borrow the sparks canvas (it goes back when a circle page opens)
+  FX.th = 'gold'; fxFit();
+  const r = b.getBoundingClientRect(), o = FX.c.getBoundingClientRect();
+  cast(r.left + r.width / 2 - o.left, r.top + r.height / 2 - o.top, true, 1, 0, r.width / 2, 'gold');
+}
+function spitSlip() {                                 // BMO makes a wide curved mouth and throws up one straight rainbow that pours down off the screen
+  react('spit', 9600, { instant: true });
+  const dpr = cv.width / (cv.clientWidth || 1), k = K * FSC / dpr, sx = (MX * K * FSC + OX + 640 * K * (1 - FSC)) / dpr, sy = (462 * K * FSC + OY + 720 * K * (1 - FSC) * FYC) / dpr;
+  const w = 300 * k, h = $('#s-face').clientHeight - sy + 20, s = mk('div', 'puke');   // all the way down to the bottom
+  s.style.left = (sx - w / 2) + 'px'; s.style.top = sy + 'px'; s.style.width = w + 'px'; s.style.height = h + 'px';
+  const H = Math.ceil(112 * h / w), WL = 64, A = 3.6;  // the picture is 100 wide; WL = length of one wave, A = how far it bends
+  const wave = x => { let d = 'M' + x + ' ' + (-WL * 2) + 'Q' + (x + A * 2) + ' ' + (-WL * 1.5) + ' ' + x + ' ' + (-WL); for (let y = -WL / 2; y <= H + WL; y += WL / 2) d += 'T' + x + ' ' + y; return d; };
+  const STAR = 'M0-1Q.12-.12 1 0Q.12 .12 0 1Q-.12 .12-1 0Q-.12-.12 0-1Z';
+  s.innerHTML = '<svg viewBox="-6 0 112 ' + H + '" preserveAspectRatio="none"><g class="pk-flow" fill="none" stroke-width="15">'
+    + ['#ff1f1f', '#ff8c00', '#ffe600', '#22d81e', '#00c8e0', '#2f6bff', '#d22cff'].map((c, i) => '<path d="' + wave(7.15 + i * 14.28) + '" stroke="' + c + '"/>').join('') + '</g>'   // 7 wavy stripes that bend together
+    + [[22, 0.14], [58, 0.42], [88, 0.66], [40, 0.85], [80, 0.25]].map(([x, f], i) => '<path class="pk-star" style="animation-delay:-' + (i * 0.37).toFixed(2) + 's" transform="translate(' + x + ' ' + Math.round(f * H) + ') scale(' + (i % 2 ? 4 : 6.5) + ')" d="' + STAR + '" fill="#fff"/>').join('')   // sparkles that twinkle on the rainbow
+    + '</svg>';
+  $('#s-face').append(s); setTimeout(() => s.remove(), 9700);
+}
+// a tap counts the moment the finger lifts (a "click" is often lost on a touch screen when the finger moves a tiny bit or the box is wiggling)
+let lblDown = null;
+lblBtn.addEventListener('pointerdown', e => { lblDown = { id: e.pointerId, x: e.clientX, y: e.clientY }; try { lblBtn.setPointerCapture(e.pointerId); } catch (err) {} });   // capture: the lift still counts even if the box wiggled away
+lblBtn.addEventListener('pointerup', e => { const d = lblDown; lblDown = null; if (d && d.id === e.pointerId && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 40) lblTap(); });
+lblBtn.addEventListener('click', e => { if (e.detail === 0) lblTap(); });   // keyboard / mouse without a pointer event
+async function lblTap() {
+  const b = lblBtn;
+  if (lblBusy) { if (b.classList.contains('find')) toast('🔍 ยังหาเครื่องปริ้นอยู่… รอแป๊บนึง'); return; }   // still busy: say so, so you know the tap was felt
+  lblBusy = true;
+  if (actx && actx.state !== 'running') actx.resume().catch(() => {});
+  sound('magic', true);                                 // the magic chime: you hear that the tap worked
+  if (!lblOk && !isDemo()) {                           // grey: look for the printer once
+    b.classList.add('find'); toast('🔍 กำลังหาเครื่องปริ้น…', 9000);
+    let ok = false; try { ok = (await shellCmd('check_label_printer')) === 0; } catch (e) {}
+    b.classList.remove('find');
+    if (ok) { lblSet(true); lblStars(b, 10); b.classList.add('boing'); setTimeout(() => b.classList.remove('boing'), 400); toast('เจอเครื่องปริ้นแล้ว ✓ กดกล่องอีกครั้งเพื่อปริ้น'); }
+    else { b.classList.add('nope'); setTimeout(() => b.classList.remove('nope'), 500); toast('ไม่เจอเครื่องปริ้น: เปิดเครื่อง และปิดแอป PeriPage ในมือถือ', 5000); }
+    lblBusy = false; return;
+  }
+  boxSpell(b);                                         // 1. the magic-circle spell bursts out of the box
+  b.classList.add('boing');
+  setTimeout(() => { b.classList.remove('boing'); b.classList.add('away'); }, 380);                 // 2. shoot off the screen
+  react('queasy', 3000, { instant: true });                                                         // 3. BMO feels sick while the printer is checked
+  const t0 = Date.now(), back = () => {                                                              // the box comes back (no double prints while it is away)
+    b.classList.remove('away'); b.classList.add('back'); setTimeout(() => { b.classList.remove('back'); lblBusy = false; }, 700);
+  };
+  let ok = true;
+  if (!isDemo()) { try { ok = (await shellCmd('check_label_printer')) === 0; } catch (e) { ok = false; } }
+  await new Promise(r => setTimeout(r, Math.max(0, 1000 - (Date.now() - t0))));   // at least 1 s of feeling sick
+  if (!ok) {                                           // printer off: shake head, box comes back grey, no rainbow
+    lblSet(false); react('headno', 1600, { instant: true }); back();
+    toast('ไม่เจอเครื่องปริ้น: เปิดเครื่องก่อน แล้วกดกล่องสีเทาเพื่อหาใหม่', 5000);
+    return;
+  }
+  spitSlip();                                          // 4. throw up the rainbow
+  setTimeout(back, 4000);
+  if (isDemo()) return;
+  try { if ((await shellCmd('print_shop_label')) !== 0) throw new Error('no printer'); }
+  catch (e) { lblSet(false); toast('ปริ้นไม่ได้: ไม่เจอเครื่องปริ้น (กดกล่องสีเทาเพื่อหาใหม่)', 5000); }
+}
+addEventListener('message', e => {
+  if (e.data === 'label-close') { const box = $('#labelbox'); box.classList.remove('on'); box.innerHTML = ''; }
+  else if (e.data === 'label-printed') react('pleased', 4000);   // BMO is happy when a label goes out
+});
+
+/* --- self-update: when a newer bmo.html is put on the server, load it by itself (the Switch never needs a manual refresh) --- */
+async function checkUpdate() {
+  if (!location.protocol.startsWith('http') || $('#settings').classList.contains('on') || camBig || $('#labelbox').classList.contains('on')) return;   // never reload while you are typing an address
+  try {
+    const r = await fetch(location.pathname, { method: 'HEAD', cache: 'no-store' });
+    const srv = Date.parse(r.headers.get('Last-Modified') || ''), mine = Date.parse(document.lastModified);
+    if (!srv || !mine || srv <= mine + 2000) return;                      // the server does not have anything newer
+    let tried = ''; try { tried = sessionStorage.getItem('bmo.upd') || ''; } catch (e) {}
+    if (tried === String(srv)) return;                                    // already tried this version once: never loop
+    try { sessionStorage.setItem('bmo.upd', String(srv)); } catch (e) {}
+    await fetch(location.href, { cache: 'reload' });                      // fetch the new file past the browser's saved copy
+    location.reload();
+  } catch (e) {}
+}
+setTimeout(checkUpdate, 15000); setInterval(checkUpdate, 180000);
+
+fitCanvas(); go(0); startData(); F.end = performance.now() + 4000; step();
+let seen = false; try { seen = !!localStorage.getItem('bmo.seen'); localStorage.setItem('bmo.seen', '1'); } catch (e) {}
+if (!seen) setTimeout(() => toast('Swipe to change screen · Touch BMO to play · Hold to open settings'), 900);
+})();
+</script>
+</body>
+</html>

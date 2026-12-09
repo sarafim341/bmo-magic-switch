@@ -1,0 +1,6 @@
+# keep private things out of the repo
+wifi_secrets.h
+*.token
+.env
+desktop.ini
+Thumbs.db
